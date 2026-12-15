@@ -3641,3 +3641,710 @@ html:root :is(code, pre, svg text) {
 html:root .px {
   letter-spacing: -0.04em;
 }
+
+/* Kiban-Ω essay: interactive figures. Same drafting language as the library
+   (hairlines, one yellow, red only for loss), with controls under the stage. */
+.om-fig {
+  width: min(1120px, calc(100% - 48px));
+  margin: var(--s-8) auto;
+  border: 1px solid var(--border);
+  background: #000000;
+}
+.om-stage {
+  padding: var(--s-3) var(--s-3) var(--s-2);
+  background:
+    radial-gradient(circle, #1d1d1d 0.8px, transparent 1px) 0 0 / 14px 14px,
+    #000000;
+}
+.om-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  font-family: var(--font-code);
+}
+.om-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  padding: 12px var(--s-2);
+  border-top: 1px solid var(--border);
+}
+.om-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  transition:
+    border-color 0.2s ease,
+    color 0.2s ease,
+    background 0.2s ease;
+}
+.om-btn[data-on] {
+  border-color: var(--foreground);
+  color: var(--foreground);
+  background: var(--accent);
+}
+.om-btn-hot {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.om-btn-hot:hover:enabled {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: var(--primary);
+}
+.om-btn-warn {
+  border-color: var(--destructive);
+  color: var(--destructive);
+}
+.om-btn-warn:hover:enabled {
+  border-color: var(--destructive);
+  background: rgb(255 107 91 / 0.12);
+}
+.om-hint {
+  margin-left: auto;
+  font: 12px var(--font-mono);
+  color: var(--muted-foreground);
+}
+.om-range {
+  display: grid;
+  gap: 4px;
+  min-width: 200px;
+  font: 12px var(--font-mono);
+  color: var(--muted-foreground);
+}
+.om-range b {
+  font-weight: 400;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+.om-range input {
+  --fill: 50%;
+  appearance: none;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.om-range input::-webkit-slider-runnable-track {
+  height: 2px;
+  background: linear-gradient(
+    to right,
+    var(--primary) var(--fill),
+    var(--border-strong) var(--fill)
+  );
+}
+.om-range input::-moz-range-track {
+  height: 2px;
+  background: var(--border-strong);
+}
+.om-range input::-moz-range-progress {
+  height: 2px;
+  background: var(--primary);
+}
+.om-range input::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 18px;
+  margin-top: -8px;
+  border: 0;
+  background: var(--primary);
+}
+.om-range input::-moz-range-thumb {
+  width: 12px;
+  height: 18px;
+  border: 0;
+  border-radius: 0;
+  background: var(--primary);
+}
+.om-range input:focus-visible {
+  outline-offset: 2px;
+}
+.om-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--border-strong);
+}
+.om-seg button {
+  min-height: 34px;
+  padding: 4px 12px;
+  border: 0;
+  border-right: 1px solid var(--border-strong);
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+.om-seg button:last-child {
+  border-right: 0;
+}
+.om-seg button:hover:enabled {
+  color: var(--foreground);
+}
+.om-seg button[data-on] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+/* Equation above the decay figure. */
+.om-eq {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px 14px;
+  margin-bottom: var(--s-2);
+  font: 24px / 1.2 var(--font-code);
+  color: var(--foreground);
+}
+.om-eq > span {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+}
+.om-eq > span > span {
+  padding-bottom: 4px;
+}
+.om-eq small {
+  margin-top: 6px;
+  font: 11.5px var(--font-mono);
+  color: var(--muted-foreground);
+}
+.om-eq-key {
+  color: var(--primary);
+}
+.om-eq-key > span {
+  border-bottom: 2px solid var(--primary);
+}
+.om-eq-shift > span {
+  border-bottom: 2px solid var(--foreground);
+}
+
+/* SVG text. Commit Mono for diagram text, Departure Mono for headings. */
+.om-svg text {
+  font-size: 13px;
+  fill: var(--muted-foreground);
+}
+.om-svg .om-h {
+  font: 13px var(--font-mono);
+  fill: var(--foreground);
+  letter-spacing: 0.02em;
+}
+.om-svg .om-t-hi {
+  fill: var(--foreground);
+}
+.om-svg .om-t-y {
+  fill: var(--primary);
+}
+.om-svg .om-t-r {
+  fill: var(--destructive);
+}
+.om-svg .om-t-s {
+  font-size: 11.5px;
+  fill: #6b6b6b;
+}
+.om-svg .om-t-ink {
+  fill: var(--primary-foreground);
+  font-size: 11px;
+}
+.om-svg .om-big,
+.om-svg .om-big-y,
+.om-svg .om-big-r,
+.om-svg .om-big-dim {
+  font: 26px var(--font-pixel);
+  fill: var(--foreground);
+}
+.om-svg .om-big-y {
+  fill: var(--primary);
+}
+.om-svg .om-big-r {
+  fill: var(--destructive);
+}
+.om-svg .om-big-dim {
+  fill: #4a4a4a;
+}
+.om-hatch-r {
+  stroke: #8c3a31;
+  stroke-width: 1.2;
+}
+.om-hatch-y {
+  stroke: #8a7720;
+  stroke-width: 1.2;
+}
+.om-hatch-g {
+  stroke: #4a4a4a;
+  stroke-width: 1.2;
+}
+.om-axis,
+.om-tick {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+.om-grid {
+  stroke: #1c1c1c;
+  stroke-width: 1;
+}
+.om-rule {
+  stroke: var(--border);
+  stroke-dasharray: 2 4;
+}
+.om-cursor {
+  stroke: var(--primary);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 3;
+}
+
+/* fig. Ω1 */
+.om-stall {
+  stroke: var(--destructive);
+  stroke-width: 1;
+}
+.om-llm {
+  fill: var(--solid-top);
+  stroke: #4a4a4a;
+}
+.om-sync {
+  fill: var(--primary);
+}
+.om-syncz {
+  stroke: var(--primary);
+}
+.om-token {
+  stroke: var(--primary);
+  stroke-width: 1;
+}
+.om-frontier {
+  stroke: var(--primary);
+  stroke-width: 1.6;
+}
+.om-emit line {
+  stroke: var(--foreground);
+  stroke-width: 1.4;
+}
+.om-emit path {
+  fill: var(--foreground);
+}
+.om-emit-gate line {
+  stroke: var(--primary);
+}
+.om-emit-gate path {
+  fill: var(--primary);
+}
+.om-frame-empty {
+  fill: none;
+  stroke: #1f1f1f;
+}
+.om-frame-app {
+  fill: rgb(255 226 74 / 0.06);
+  stroke: var(--primary);
+  stroke-dasharray: 3 2;
+}
+.om-frame-dur {
+  fill: #8a7720;
+  stroke: #000000;
+}
+.om-frame-lost {
+  fill: rgb(255 107 91 / 0.12);
+  stroke: var(--destructive);
+}
+.om-cell {
+  fill: #000000;
+  stroke: var(--border-strong);
+  transition:
+    fill 0.3s ease,
+    stroke 0.3s ease;
+}
+.om-cell-on {
+  stroke: var(--foreground);
+}
+.om-cell-wait {
+  stroke: var(--destructive);
+  fill: rgb(255 107 91 / 0.1);
+}
+.om-cell-pulse {
+  fill: rgb(255 226 74 / 0.18);
+  stroke: var(--primary);
+  animation: om-pulse 0.9s ease;
+}
+@keyframes om-pulse {
+  from {
+    fill: var(--primary);
+  }
+}
+.om-svg .om-cell-v {
+  font: 22px var(--font-pixel);
+  fill: var(--foreground);
+}
+.om-svg .om-cell-z {
+  font: 22px var(--font-pixel);
+  fill: #333333;
+}
+.om-gate-idle,
+.om-gate-wait,
+.om-gate-open,
+.om-gate-leak {
+  fill: #000000;
+  stroke: var(--border-strong);
+  transition: stroke 0.3s ease;
+}
+.om-gate-wait {
+  stroke: var(--foreground);
+  stroke-dasharray: 4 3;
+}
+.om-gate-open {
+  stroke: var(--primary);
+  fill: rgb(255 226 74 / 0.06);
+}
+.om-gate-leak {
+  stroke: var(--destructive);
+  fill: rgb(255 107 91 / 0.08);
+}
+.om-note {
+  margin: 0;
+  font: 16px / 1.55 var(--font-sans);
+  color: #c4c4c4;
+}
+.om-note b {
+  font: 400 13px var(--font-mono);
+  color: var(--primary);
+}
+
+/* fig. Ω2 */
+.om-curve,
+.om-curve-future {
+  fill: none;
+  stroke-width: 2;
+}
+.om-curve-future {
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+  opacity: 0.45;
+}
+.om-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+}
+.om-hit-box {
+  fill: transparent;
+}
+.om-key {
+  stroke-width: 1.4;
+  stroke-dasharray: 3 2;
+}
+.om-shift {
+  stroke: #6b6b6b;
+  stroke-width: 1.2;
+}
+.om-shift-head {
+  fill: none;
+  stroke: #6b6b6b;
+  stroke-width: 1.2;
+}
+
+/* fig. Ω3 */
+.om-field {
+  cursor: default;
+}
+.om-field-box {
+  fill: transparent;
+  stroke: var(--border-strong);
+}
+.om-field[data-on] .om-field-box {
+  stroke: var(--primary);
+  fill: rgb(255 226 74 / 0.06);
+}
+.om-bit-1 {
+  fill: var(--foreground);
+}
+.om-bit-0 {
+  fill: #1c1c1c;
+}
+.om-bit-count {
+  fill: var(--primary);
+}
+.om-field[data-on] .om-bit-1 {
+  fill: var(--primary);
+}
+.om-rec {
+  cursor: pointer;
+}
+.om-rec-raw {
+  fill: var(--solid-top);
+  stroke: #4a4a4a;
+}
+.om-rec-comp {
+  fill: url(#om3-hatch);
+  stroke: #8a7720;
+}
+.om-rec-dead {
+  fill: rgb(255 107 91 / 0.08);
+  stroke: #5a2a24;
+  stroke-dasharray: 3 3;
+}
+.om-rec-slack {
+  fill: none;
+  stroke: #2a2a2a;
+  stroke-dasharray: 1 3;
+}
+.om-rec[data-sel] .om-rec-raw,
+.om-rec[data-sel] .om-rec-comp,
+.om-rec[data-sel] .om-rec-dead {
+  stroke: var(--primary);
+  stroke-width: 2;
+}
+.om-arena-empty {
+  fill: none;
+  stroke: var(--border);
+  stroke-dasharray: 2 4;
+}
+
+/* fig. Ω4 */
+.om-lane {
+  stroke: #1c1c1c;
+}
+.om-shard {
+  fill: var(--solid-left);
+  stroke: #4a4a4a;
+}
+.om-parity-dot {
+  fill: var(--primary);
+}
+.om-dot {
+  fill: var(--primary);
+}
+.om-sec {
+  fill: var(--solid-right);
+  stroke: #2a2a2a;
+}
+.om-sec-parity {
+  fill: rgb(255 226 74 / 0.06);
+  stroke: #5c4d00;
+}
+.om-sec-torn {
+  fill: rgb(255 107 91 / 0.14);
+  stroke: var(--destructive);
+}
+.om-sec-fixed {
+  fill: rgb(255 226 74 / 0.14);
+  stroke: var(--primary);
+}
+.om-svg .om-byte {
+  font-size: 12px;
+  fill: #a9a9a9;
+  cursor: crosshair;
+}
+.om-svg .om-byte-p {
+  fill: #c9ad2c;
+}
+.om-svg .om-byte-bad {
+  fill: var(--destructive);
+}
+.om-svg .om-byte-on {
+  fill: var(--primary);
+  font-weight: 700;
+}
+
+/* fig. Ω5 */
+.om-bench {
+  display: grid;
+  gap: var(--s-2);
+}
+.om-bench-tabs {
+  margin-bottom: var(--s-3);
+}
+.om-bench-head {
+  display: grid;
+  gap: 6px;
+  max-width: 80ch;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #a9a9a9;
+}
+.om-bench-head b {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.om-contract span {
+  margin-right: 8px;
+  font: 11.5px var(--font-mono);
+  color: var(--primary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.om-bench-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+}
+.om-row-hit {
+  fill: transparent;
+}
+.om-row:hover .om-row-hit {
+  fill: #0c0c0c;
+}
+.om-bar {
+  fill: #6b6b6b;
+}
+.om-row[data-mode="external"] .om-bar,
+.om-row[data-mode="lead"] .om-bar {
+  fill: var(--primary);
+}
+.om-row[data-mode="sync"] .om-bar {
+  fill: url(#om5-hatch);
+  stroke: #6b6b6b;
+}
+.om-bar-cold {
+  fill: none;
+  stroke: var(--foreground);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+}
+.om-tail {
+  stroke: #8f8f8f;
+  stroke-width: 2;
+}
+.om-tail-far {
+  stroke: #4a4a4a;
+  stroke-width: 2;
+}
+.om-p50 {
+  fill: #8f8f8f;
+}
+.om-row[data-mode="external"] .om-p50,
+.om-row[data-mode="lead"] .om-p50 {
+  fill: var(--primary);
+}
+.om-row[data-mode="external"] .om-tail,
+.om-row[data-mode="lead"] .om-tail {
+  stroke: var(--primary);
+}
+.om-row[data-mode="sync"] .om-p50 {
+  fill: #000000;
+  stroke: #8f8f8f;
+  stroke-width: 1.5;
+}
+.om-readout {
+  min-height: 1.6em;
+  font: 12.5px var(--font-mono);
+  color: var(--muted-foreground);
+}
+.om-readout b {
+  font-weight: 400;
+  color: var(--foreground);
+}
+.om-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 12px var(--font-mono);
+  color: var(--muted-foreground);
+}
+.om-legend li::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  vertical-align: -1px;
+  background: #6b6b6b;
+}
+.om-legend li[data-mode="external"]::before {
+  background: var(--primary);
+}
+.om-legend li[data-mode="sync"]::before {
+  background: repeating-linear-gradient(
+    45deg,
+    #4a4a4a 0 1.5px,
+    transparent 1.5px 4px
+  );
+  outline: 1px solid #6b6b6b;
+}
+.om-losses ol {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  background: var(--border);
+}
+.om-losses li {
+  padding: var(--s-2) var(--s-3) var(--s-3);
+  background: var(--background);
+}
+.om-losses li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.om-losses h4 {
+  margin: 0 0 var(--s-1);
+  font: 700 18px / 1.25 var(--font-sans);
+  color: var(--foreground);
+}
+.om-losses dl {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 var(--s-1);
+}
+.om-losses dl div {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: var(--s-1);
+}
+.om-losses dt {
+  font: 11.5px var(--font-mono);
+  color: var(--muted-foreground);
+}
+.om-losses dd {
+  margin: 0;
+  font: 13px var(--font-code);
+  color: var(--foreground);
+}
+.om-losses .om-lost {
+  color: var(--destructive);
+}
+.om-losses p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #a9a9a9;
+}
+.lib-card-omega h3 {
+  font-size: clamp(30px, 3.4vw, 44px);
+}
+
+@media (max-width: 800px) {
+  .om-fig {
+    width: calc(100% - 32px);
+  }
+  .om-stage {
+    overflow-x: auto;
+    padding: var(--s-2) var(--s-1);
+  }
+  .om-stage > .om-svg,
+  .om-bench .om-svg {
+    min-width: 760px;
+  }
+  .om-bench {
+    overflow-x: auto;
+  }
+  .om-hint {
+    margin-left: 0;
+  }
+  .om-eq {
+    font-size: 18px;
+  }
+  .om-losses ol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .om-cell-pulse {
+    animation: none;
+  }
+}

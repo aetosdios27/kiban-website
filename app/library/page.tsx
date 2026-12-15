@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { LibraryField } from "@/components/library/dither-field";
 import { DocCard } from "@/components/library/doc-card";
 import { StackMark } from "@/components/library/mark";
@@ -32,6 +33,31 @@ export default function LibraryPage() {
           {libraryCommit.slice(0, 7)}.
         </p>
       </header>
+      <section className="lib-shelf page-width">
+        <div className="lib-shelf-head">
+          <StackMark lit={0} />
+          <h2>new engine</h2>
+          <p>A second engine, built from scratch for agent memory.</p>
+        </div>
+        <ol className="lib-cards">
+          <li>
+            <Link
+              href="/library/kiban-omega"
+              className="lib-card lib-card-omega"
+            >
+              <h3>
+                storage as <span className="px">algebra.</span>
+              </h3>
+              <p>
+                Kiban-Ω, in five interactive figures: external synchrony,
+                time-invariant decay, self-locating IDs, GF(2⁸) torn-sector
+                healing, and every measured number, losses included.
+              </p>
+              <small>14 min read · interactive</small>
+            </Link>
+          </li>
+        </ol>
+      </section>
       {SHELVES.map((shelf) => (
         <section key={shelf.id} className="lib-shelf page-width">
           <div className="lib-shelf-head">
