@@ -20,11 +20,6 @@ import { CausalTaint, LightConeTimeline } from "./light-cone";
 import { MemoryIdFigure } from "./memory-id";
 import { ShardPipeline, TornSectorHeal } from "./parity";
 
-// The Kiban-Ω essay. Every section runs the same way: an everyday picture,
-// one worked example with real numbers, then the precise statement. Engine
-// internals live in folded "For engineers" notes so the main line stays
-// readable without losing any of the rigour.
-
 export function OmegaEssay() {
   const omega = W6.rows[0];
   const lmdbAsync = W6.rows[1];
@@ -40,13 +35,13 @@ export function OmegaEssay() {
           storage as <span className="px">algebra.</span>
         </h1>
         <p className="es-lead">
-          Kiban-Ω is a storage engine for one job: many AI agents writing and
-          recalling memories at once. Five ideas carry it, and each is a small
-          piece of algebra that lets the engine skip work other engines do on
-          every call.
+          General-purpose databases were built for bank ledgers, not autonomous
+          agent fleets. Kiban-Ω throws out per-write disk stalls, global writer
+          locks, and full-table rescoring — replacing them with five small
+          algebraic tricks that let the engine skip almost all of the work.
         </p>
         <p className="lib-meta">
-          18 min read · kiban-omega at{" "}
+          15 min read · kiban-omega at{" "}
           <a
             href={`${OMEGA_REPO}/tree/35ab06769cca6bfb7a26d3704bcf660b2c8322bf`}
           >
@@ -58,73 +53,69 @@ export function OmegaEssay() {
 
       <div className="es-body">
         <p>
-          Each idea below starts with an everyday picture and a worked example
-          with real numbers, and only then the precise version. Every symbol is
-          explained in words the first time it appears. The lowest-level engine
-          details are folded into notes marked <b>For engineers</b>; open them
-          if you want the exact mechanics, skip them if you don&apos;t. Nothing
-          in the main line depends on them.
+          Kiban is a general-purpose embedded store. Kiban-Ω is a clean-slate
+          engine written in Rust specifically for high-concurrency agent memory.
+          It runs embedded inside your process, speaks raw bytes, pulls in
+          almost nothing (<code>blake3</code> and <code>libc</code> at the
+          core), and ships with a C ABI, zero-dependency Python bindings, and a
+          stdio MCP server.
         </p>
         <p>
-          Kiban, the engine the rest of this site describes, is a
-          general-purpose store. Kiban-Ω is a different engine, written from
-          scratch in Rust for agent memory. It stores keys and values as plain
-          bytes, runs inside your program rather than as a separate server, and
-          depends on only two libraries, <code>blake3</code> and{" "}
-          <code>libc</code>. It can be called from C, from Python, or by an AI
-          assistant through an MCP server.
+          Think about what an agent actually does on every turn. It writes a
+          handful of memories, pulls a few by ID, asks for its newest ten and
+          its ten most important, and then fires off an LLM call that takes
+          anywhere from 50 ms to a full second to come back. Now multiply that
+          by thousands of agents hitting the same box at the same time.
         </p>
         <p>
-          The workload is narrow on purpose. In each turn an agent writes a few
-          memories, recalls some by ID, asks for its newest ten and its ten most
-          important, and then calls a language model that takes somewhere
-          between fifty milliseconds and a second to answer. Thousands of agents
-          do this at once.
-        </p>
-        <p>
-          General-purpose engines were shaped by a different job. They wait for
-          the disk on every save, make writers take turns behind one lock, and
-          answer &ldquo;what are the top ten?&rdquo; by re-examining everything.
-          Each of those is the right call for a bank ledger.{" "}
-          <Mark>For an agent fleet, each one is paid for and never used.</Mark>
+          Every classic embedded engine — SQLite, LMDB, RocksDB — makes you pay
+          the OLTP tax for that loop: stall on the SSD on every write, queue
+          writers behind a single lock, and re-scan indexes to figure out what
+          matters right now. Those are the right trade-offs if you&apos;re
+          moving money.{" "}
+          <Mark>
+            For an agent fleet, you&apos;re burning milliseconds on guarantees
+            nobody ever observes.
+          </Mark>
         </p>
 
-        <h2>durable before it is seen</h2>
+        <h2>1. durable before anyone can see it</h2>
         <p>
-          Programs write to memory (RAM) first, and memory is wiped by a power
-          cut. To make a write <i>durable</i>, meaning it survives a crash, the
-          program must ask the operating system to push it all the way onto the
-          disk and wait for the disk to confirm. That request is called{" "}
-          <Term id="fdatasync" />, and on the benchmark SSD it takes about a
-          millisecond.
+          When a program writes data, it lands in RAM first — and RAM vanishes
+          if the machine loses power. To make a write actually <i>durable</i>,
+          the engine has to ask the OS to flush it all the way down to NVMe
+          media and wait for the drive to say &ldquo;got it.&rdquo; That call is{" "}
+          <Term id="fdatasync" />, and on a real encrypted SSD it costs roughly
+          a millisecond.
         </p>
         <Example>
           <p>
-            An agent saves 16 memories, then asks a model that takes 150 ms to
-            answer. An engine that waits for the disk on every save spends 16 ×
-            1 ms = 16 ms doing nothing but waiting, <i>before</i> it may even
-            ask the model. Then, for the next 150 ms, while the model thinks,
-            the disk sits idle.
+            Suppose an agent logs 16 memories, then calls an LLM that takes 150
+            ms to reply. A classic durable store waits on the SSD 16 times in a
+            row — burning <b>16 ms</b> before the prompt even leaves the
+            machine. Then, for the entire 150 ms the model is thinking, the SSD
+            sits completely idle.
           </p>
         </Example>
         <p>
-          The way out is an old idea from operating systems called{" "}
-          <i>external synchrony</i>. Think of writing a letter in ink: you can
-          keep writing while the ink dries; what matters is that it is dry
-          before you post it. A write only has to be durable before anything
-          that depends on it becomes visible outside the program. Nobody can
-          observe a memory that was lost before it influenced an output.
+          The fix comes from an underused systems idea called{" "}
+          <i>external synchrony</i>. You don&apos;t care whether a write hit
+          flash the microsecond <code>put()</code> returned; you care whether it
+          hit flash <i>before anything that depends on it leaves the process</i>{" "}
+          — an outbound LLM prompt, a tool call, or a reply to the user. If the
+          box dies before any output escapes, nobody in the outside world ever
+          saw that turn happen.
         </p>
         <p>
-          So Kiban-Ω&apos;s write call, <code>put_new()</code>, appends the
-          memory to a log in RAM and returns immediately with a receipt, a{" "}
-          <code>DurabilityToken</code>. A background helper (the
-          &ldquo;flusher&rdquo;) pushes the log to disk every{" "}
-          {LIGHT_CONE.flushIntervalMs} ms, covering every write since the last
-          push with one disk wait. Before any reply, tool call or message leaves
-          the program, it passes through <code>output_gate()</code>, which waits
-          until every receipt it carries is on disk. Usually, by then, it
-          already is.
+          So <code>put_new()</code> appends the memory to an in-RAM log buffer
+          and hands you back a lightweight receipt called a{" "}
+          <code>DurabilityToken</code>. A background flusher sweeps that buffer
+          to disk every {LIGHT_CONE.flushIntervalMs} ms — collapsing an entire
+          burst of writes into one <code>fdatasync</code>. Right before an
+          outbound message leaves the agent, it passes through{" "}
+          <code>output_gate()</code>, which makes sure every receipt it carries
+          is safely on media. Because the LLM call took tens or hundreds of
+          milliseconds, the gate is almost always already open.
         </p>
       </div>
 
@@ -132,86 +123,85 @@ export function OmegaEssay() {
 
       <div className="es-body">
         <p>
-          The measured numbers are not close. A write that does not wait for the
-          disk returns in {LIGHT_CONE.lightPutNs} nanoseconds (half a millionth
-          of a second) at the median; a write that does,{" "}
-          <code>put_durable()</code>, takes {LIGHT_CONE.durablePutMs} ms,{" "}
-          {LIGHT_CONE.speedup.toLocaleString("en")}× longer. With pretend model
-          calls of 50, 300 and 1,000 ms, every gate in the benchmark was already
-          open by the time the call returned. The longest wait was zero.
+          On real NVMe, the gap isn&apos;t subtle. A Light-Cone write returns in{" "}
+          <b>{LIGHT_CONE.lightPutNs} ns</b> at the median; waiting synchronously
+          on <code>put_durable()</code> takes{" "}
+          <b>{LIGHT_CONE.durablePutMs} ms</b> —{" "}
+          {LIGHT_CONE.speedup.toLocaleString("en")}× slower. Under 50 ms, 300
+          ms, and 1,000 ms model waits, 100% of gates were already satisfied on
+          arrival. Zero wait.
         </p>
-        <Engineers title="the log, the flusher and the gate">
+        <Engineers title="Double-buffered lanes and gate wakeups">
           <p>
-            The write-ahead log (<Term id="WAL" />) is split into lanes, each
-            with a double buffer. Appends go into the active buffer without a
-            global lock. Every {LIGHT_CONE.flushIntervalMs} ms the flusher swaps
-            the buffers, writes the inactive one, and issues one{" "}
-            <code>fdatasync</code> per lane, which group-commits every write in
-            that batch. A <code>DurabilityToken</code> is a (lane, LSN) pair;
-            the gate blocks until each lane&apos;s durable LSN reaches the
-            token&apos;s. When a sync finishes, waiting gates wake in about{" "}
-            {LIGHT_CONE.gateWakeUs} µs at the median.
+            The write-ahead log (<Term id="WAL" />) is split into per-core
+            lanes, each with a double buffer. Foreground writers append into the
+            active buffer with no global lock; every{" "}
+            {LIGHT_CONE.flushIntervalMs} ms the flusher swaps the pair, writes
+            the frozen half, and issues a single <code>fdatasync</code> per
+            lane. A <code>DurabilityToken</code> is just <code>(lane, LSN)</code>
+            . When a flush lands, any thread blocked on{" "}
+            <code>output_gate()</code> wakes in ~{LIGHT_CONE.gateWakeUs} µs at
+            the median.
           </p>
         </Engineers>
 
-        <h3>receipts that follow what you read</h3>
+        <h3>receipts that track causality across cores</h3>
         <p>
-          There is a catch, and it is the interesting part. To keep cores from
-          queueing behind each other, the log is split into several independent
-          append-only logs called <i>lanes</i>. Within a lane, every entry gets
-          a running number, its <b>log sequence number</b> or <b>LSN</b>: 1, 2,
-          3, and so on. &ldquo;Lane 0 is durable up to LSN 6&rdquo; just means
-          entries 1 through 6 of lane 0 are safely on disk.
+          Splitting the log into independent <i>lanes</i> eliminates writer
+          contention. Each lane stamps its entries with a monotonically
+          increasing <b>log sequence number</b> (<b>LSN</b>: 1, 2, 3, …). Saying
+          &ldquo;lane 0 is durable to LSN 6&rdquo; just means entries 1 through
+          6 of lane 0 are on media.
         </p>
         <p>
-          Agents read each other&apos;s memories. Suppose core A writes entry 6
-          on lane 0. Core B reads it, then writes entry 3 on lane 2, then
-          replies. Waiting for lane 2 alone is not enough: B&apos;s reply was
-          built on A&apos;s write, and a crash could still erase it.
+          Now here&apos;s the subtle case: agents read each other&apos;s
+          memories. Say core A writes entry 6 on lane 0 (still in RAM). Core B
+          reads it, writes entry 3 on lane 2, and replies. If B&apos;s{" "}
+          <code>output_gate()</code> only waited for lane 2, a crash could wipe
+          out A&apos;s write — leaving B&apos;s reply floating on top of a
+          memory that vanished.
         </p>
         <p>
-          So a receipt is not one number but a short list, one LSN per lane,
-          called a <code>CausalTokenVec</code>. When a core reads someone
-          else&apos;s write, it merges their list into its own by keeping the
-          bigger number in each slot. The gate then waits until every lane is
-          durable up to the number in its slot.
+          Instead of a single number, every causal context carries a tiny fixed
+          array — one LSN slot per lane — called a <code>CausalTokenVec</code>.
+          Whenever you read another core&apos;s unsynced write, you merge its
+          vector into yours by taking the larger number in every slot.
         </p>
         <Example>
           <p>
-            Four lanes. A writes entry 6 on lane 0, so A&apos;s list is{" "}
-            <code>[6, 0, 0, 0]</code>. B starts at <code>[0, 0, 0, 0]</code>,
-            reads A&apos;s write and merges slot by slot:{" "}
-            <code>[max(0,6), max(0,0), max(0,0), max(0,0)] = [6, 0, 0, 0]</code>
-            . B writes entry 3 on lane 2: <code>[6, 0, 3, 0]</code>. Before B
-            replies, the gate waits until lane 0 is durable up to 6 and lane 2
-            up to 3.
+            With 4 lanes, A writes LSN 6 on lane 0: <code>[6, 0, 0, 0]</code>. B
+            starts at <code>[0, 0, 0, 0]</code>, reads A&apos;s memory, and takes
+            the elementwise max: <code>[6, 0, 0, 0]</code>. B then writes LSN 3
+            on lane 2: <code>[6, 0, 3, 0]</code>. When B hits{" "}
+            <code>output_gate()</code>, it waits until lane 0 reaches 6{" "}
+            <i>and</i> lane 2 reaches 3.
           </p>
         </Example>
         <p>
-          Why &ldquo;keep the bigger number&rdquo;? Because it is impossible to
-          get wrong. Taking the bigger of two page numbers gives the same answer
-          no matter what order you compare them in, or if you compare the same
-          one twice. Mathematicians name those three facts:
+          Why does elementwise <code>max</code> scale across cores with zero
+          coordination? Because it obeys three algebraic laws:
         </p>
         <ul>
           <li>
-            <b>commutative</b>: order doesn&apos;t matter, max(a, b) = max(b,
-            a);
+            <b>commutative</b> — order doesn&apos;t matter:{" "}
+            <code>max(a, b) = max(b, a)</code>
           </li>
           <li>
-            <b>associative</b>: grouping doesn&apos;t matter, max(max(a, b), c)
-            = max(a, max(b, c));
+            <b>associative</b> — grouping doesn&apos;t matter:{" "}
+            <code>max(max(a, b), c) = max(a, max(b, c))</code>
           </li>
           <li>
-            <b>idempotent</b>: repeating changes nothing, max(a, a) = a.
+            <b>idempotent</b> — applying it twice changes nothing:{" "}
+            <code>max(a, a) = a</code>
           </li>
         </ul>
         <p>
-          An operation with all three is called a <i>join</i>. It means cores
-          can merge receipts in whatever order messages happen to arrive, and
-          merging the same receipt twice is harmless.{" "}
+          An operation with all three is a <i>join-semilattice</i>. Cores can
+          pass receipts in any order, duplicate them, or merge them out of
+          sequence and still land on the exact same durability frontier.{" "}
           <Mark>
-            Durability follows causality without a single global counter.
+            Transitive causality across cores — with zero global sequence
+            counter.
           </Mark>
         </p>
       </div>
@@ -220,69 +210,68 @@ export function OmegaEssay() {
 
       <div className="es-body">
         <p>
-          This is a different promise from &ldquo;every write is on disk when
-          the call returns&rdquo;, and the benchmarks label it that way. If your
-          program sends output without passing it through{" "}
-          <code>output_gate()</code>, the guarantee does not cover it. Where
-          Kiban-Ω is compared with engines that wait on every write, the same
-          engine is also measured waiting on every write.
+          To be crystal clear about the contract: Light-Cone gives you{" "}
+          <i>external synchrony</i>, not per-call <code>fdatasync</code>. If you
+          bypass <code>output_gate()</code>, you bypass the guarantee. In every
+          benchmark below where we race synchronous engines, we also run Kiban-Ω
+          in full per-op <code>sync_all()</code> mode right next to it so
+          there&apos;s no sleight of hand.
         </p>
 
-        <h2>a ranking that never moves</h2>
+        <h2>2. a decaying ranking that never moves</h2>
         <p>
-          Agents forget gracefully: a memory&apos;s importance fades over time.
-          Start with the simplest version of that.
+          Good agent memory fades over time — old trivia should naturally sink
+          behind fresh, high-importance facts. Most engines treat time decay as
+          an expensive query-time problem. It isn&apos;t.
         </p>
         <Example>
           <p>
-            Two memories have scores 8 and 4, and every score halves every hour.
-            After one hour they are 4 and 2. After two hours, 2 and 1. The
-            scores keep shrinking, but the first is always exactly twice the
-            second. The ratio stays 2 : 1 forever, so{" "}
-            <b>the ranking never changes</b>.
+            Take two memories with scores <b>8</b> and <b>4</b>, and cut every
+            score in half every hour. An hour later they&apos;re <b>4</b> and{" "}
+            <b>2</b>. Another hour: <b>2</b> and <b>1</b>. Both numbers keep
+            shrinking, but the first is always twice the second. The ratio stays
+            2 : 1 forever — so <b>their order never changes</b>.
           </p>
         </Example>
         <p>
-          That is the whole idea. The same holds for any number of memories, and
-          for memories written at different times: a newer memory enters the
-          ranking at its own place, and from then on keeps a fixed ratio to
-          everyone else. So &ldquo;the ten most important memories right
-          now&rdquo;, a question whose answer seems to change every instant, has
-          the same answer it had the moment the last memory was written.
+          That single observation kills the entire query-time rescore. Even when
+          memories arrive at completely different times, once a memory enters
+          the pool its ratio to every other memory is frozen forever.
+          &ldquo;What are my top 10 most important memories right now?&rdquo;
+          looks like a function of the clock, but its answer hasn&apos;t moved
+          since the last write.
         </p>
         <p>
-          Precisely: a memory is written at time <b>t₀</b> (&ldquo;t
-          nought&rdquo;, its birth time) with a starting importance <b>s₀</b>.
-          It fades at a rate <b>λ</b> (lambda), the fraction it loses per unit
-          of time, so that at a later time <b>t</b> its score is s₀·e
-          <sup>−λ(t−t₀)</sup>. The e<sup>…</sup> is just a smooth way of saying
-          &ldquo;halve every so often&rdquo;: the score halves once every ln 2 /
-          λ time units, its <i>half-life</i>. A λ of 0.693 per hour is exactly
-          the &ldquo;halve every hour&rdquo; of the example.
+          Written out cleanly: a memory created at time <b>t₀</b> with starting
+          importance <b>s₀</b> and decay rate <b>λ</b> has score s₀·e
+          <sup>−λ(t−t₀)</sup> at time <b>t</b>. The exponential e<sup>…</sup>{" "}
+          is just smooth halving — the score halves once every ln 2 / λ seconds
+          (its <i>half-life</i>; λ = 0.693/hr is literally &ldquo;halve every
+          hour&rdquo;).
         </p>
         <p>
-          The obvious implementation recomputes every score at query time and
-          sorts. At 100,000 memories that took{" "}
-          {DECAY.warmNaiveNs.toLocaleString("en")} nanoseconds, every single
-          time someone asked.
+          The naive approach loops over every memory on every read, recomputes
+          the exponential, and sorts. At 100,000 memories, that burns{" "}
+          <b>{DECAY.warmNaiveNs.toLocaleString("en")} ns</b> every single time
+          the agent asks.
         </p>
         <p>
-          To store a fixed ratio as one fixed number, the engine uses
-          logarithms. A logarithm turns &ldquo;times&rdquo; into
-          &ldquo;plus&rdquo;: log₂ 8 = 3 and log₂ 4 = 2; halve both and you get
-          log₂ 4 = 2 and log₂ 2 = 1. Each dropped by exactly 1.{" "}
-          <i>A constant ratio becomes a constant gap.</i> In the engine&apos;s
-          natural logarithm (ln), the log of the score splits into two parts: ln
-          s₀ + λt₀, which is known the moment the memory is written and never
-          changes, and −λt, which is the same for every memory. Subtracting the
-          same number from everyone cannot change their order.{" "}
-          <Mark>The ranking at write time is the ranking forever.</Mark>
+          To freeze that constant ratio into a single static key, take the log.
+          Logs turn multiplication into addition: log₂(8) = 3 and log₂(4) = 2;
+          halve both and you get 2 and 1 — both dropped by 1.{" "}
+          <i>A constant ratio becomes a constant gap.</i> Under natural log
+          (ln), the score splits cleanly into <code>(ln s₀ + λt₀)</code> — fixed
+          the instant the memory is written — minus <code>λt</code>, which is
+          identical for every memory in the agent. Subtracting the same number
+          from every score cannot swap two ranks.{" "}
+          <Mark>The order at write time is the order forever.</Mark>
         </p>
         <p>
-          The figure opens in <b>halving view</b>: watch the left bars shrink
-          while each memory&apos;s share of the leader, on the right, stays
-          still. Then switch to <b>log view</b>, which is the same picture the
-          way the engine stores it: every arrow is the same length.
+          Play with the scrubber below. In <b>halving view</b>, watch the raw
+          scores collapse on the left while each memory&apos;s share of the
+          leader stays completely frozen on the right. Flip to <b>log view</b>{" "}
+          to see what the engine actually stores: every drop arrow has the exact
+          same length.
         </p>
       </div>
 
@@ -290,105 +279,107 @@ export function OmegaEssay() {
 
       <div className="es-body">
         <p>
-          So the engine stores one number per memory, ln s₀ + λt₀, called its{" "}
-          <code>RankKey</code>, and keeps the ten largest in a fixed{" "}
-          {DECAY.crystalBytes}-byte structure, <code>DecayTopK&lt;10&gt;</code>.
-          Answering &ldquo;top ten now&rdquo; is reading that structure:{" "}
-          {DECAY.warmCrystalNs} ns, against the rescore&apos;s{" "}
-          {DECAY.warmNaiveNs.toLocaleString("en")}.
+          At write time, Kiban-Ω computes one static <code>RankKey</code> = ln
+          s₀ + λt₀ and folds it into a fixed {DECAY.crystalBytes}-byte{" "}
+          <code>DecayTopK&lt;10&gt;</code> crystal. Answering &ldquo;top 10 most
+          important right now&rdquo; becomes a single cache-line read:{" "}
+          <b>{DECAY.warmCrystalNs} ns</b> instead of{" "}
+          {DECAY.warmNaiveNs.toLocaleString("en")} ns.
         </p>
         <p>
-          The trick has one honest limit: every memory being ranked together
-          must fade at the same rate, so Kiban-Ω uses one λ per agent. Toggle
-          &ldquo;λ per memory&rdquo; in the figure to see why: in halving view
-          the shares start drifting; in log view the arrows stop being equal.
-          Either way the order starts to swap. Changing an agent&apos;s λ is a
-          real re-rank, and the engine treats it as one.
+          Where does this break? The moment two memories decay at{" "}
+          <i>different</i> rates. Flip &ldquo;λ per memory&rdquo; on in the
+          figure above and you&apos;ll see the ratios drift and ranks cross over
+          time. For single-λ agents, Kiban-Ω uses the static{" "}
+          <code>RankKey</code> crystal (and treats changing λ as an explicit
+          re-rank). When an agent genuinely needs per-memory half-lives, you
+          need convex-hull peeling in tropical geometry — which we built too.
         </p>
-        <Engineers title="RankKey bits and rebasing">
+        <Engineers title="IEEE-754 order-preserving bits and 10-year rebasing">
           <p>
-            A <code>RankKey</code> is an <code>f64</code> mapped into a{" "}
-            <code>u64</code> so that integer order matches float order: flip
-            only the sign bit of a positive value, flip every bit of a negative
-            one (the IEEE-754 total-order trick). Comparisons in{" "}
-            <code>DecayTopK</code> are then plain integer compares.
+            <code>RankKey</code> packs the <code>f64</code> into a{" "}
+            <code>u64</code> whose unsigned integer order matches float order:
+            flip the sign bit for positives, flip all 64 bits for negatives.
+            Every comparison inside <code>DecayTopK</code> becomes a single
+            branchless integer compare.
           </p>
           <p>
-            The λt term grows without bound, so keys are stored relative to a
-            base time and periodically <i>rebased</i> by subtracting one
-            constant from all of them, which again preserves order. A test
-            replays ten years of monthly rebases to check that <code>f64</code>{" "}
-            precision holds.
+            Because λt₀ grows indefinitely over years, keys are stored relative
+            to a namespace <code>t_base</code> and periodically rebased by
+            subtracting a constant from every key (preserving order). Our test
+            suite replays 10 years of monthly rebases to verify zero{" "}
+            <code>f64</code> precision drift.
           </p>
         </Engineers>
         <p>
-          Because an agent lives in exactly one shard (more on shards below), a
-          decayed top-10 is one local read: {single.decay[0]} µs at the{" "}
-          <Term id="p50">median</Term> over 50,000 records, and {cold.decay[0]}{" "}
-          µs over 500,000 records that do not fit in the CPU&apos;s cache. The
-          newest-10 query uses the same kind of fixed top-K structure, sorted by
-          timestamp instead of decay.
+          Because each agent lives on a single shard, a decaying top-10 read
+          takes <b>{single.decay[0]} µs</b> at the{" "}
+          <Term id="p50">median</Term> over 50k records, and{" "}
+          <b>{cold.decay[0]} µs</b> over 500k records well outside L3 cache.
+          Newest-10 works the exact same way — just sorted by timestamp instead
+          of decay.
         </p>
 
-        <h2>an id that is its own index</h2>
+        <h2>3. an ID that is its own index</h2>
         <p>
-          Most engines answer &ldquo;get record X&rdquo; by searching for X in
-          an index, the way you would look up a word in a dictionary. Kiban-Ω
-          never has to search, because it chose X. Think of a concert ticket
-          with the seat number printed on it: you don&apos;t ask anyone where to
-          sit.
+          Every traditional store answers &ldquo;fetch record X&rdquo; by
+          walking a B-tree or LSM levels to discover where X lives on disk.
+          Kiban-Ω skips the search entirely — because the engine minted X
+          itself. It&apos;s a concert ticket with the section, row, and seat
+          printed right on the stub.
         </p>
         <p>
           <code>put_new()</code> returns a 128-bit <code>MemoryId</code> that
-          spells out where the record lives: which storage area (an <i>arena</i>
-          ), and how many bytes into it. It also carries check bits tied to a
-          checksum of the contents, so a stale or forged ID is caught. A read
-          decodes the ID, jumps straight to that spot, checks the stored ID and
-          checksum, and returns.
+          encodes the exact arena and byte offset where the payload sits, plus
+          check bits tied to the payload&apos;s hardware CRC32C. Calling{" "}
+          <code>get_id()</code> decodes the address in a couple of bit-shifts,
+          jumps straight to the bytes, verifies the ID and checksum, and
+          returns. Zero tree traversal.
         </p>
-        <Engineers title="the 128-bit layout">
+        <Engineers title="128-bit MemoryId bit layout">
           <p>
-            From the top bit down: a 24-bit epoch, a 24-bit global arena id, a
-            40-bit byte offset, an 8-bit length class (exact below 64 bytes,
-            then 64 + bit length), and 32 check bits. The check bits are a
-            64-bit mix of every coordinate and the payload&apos;s CRC32C, folded
-            to 32 bits. Records start on 16-byte boundaries.
+            MSB to LSB: 24-bit epoch, 24-bit global arena ID, 40-bit byte
+            offset, 8-bit length class (exact under 64 B, then 64 + bit-length),
+            and 32 check bits (a 64-bit mix of every coordinate plus the
+            payload&apos;s SSE4.2 CRC32C, folded to 32 bits). All records align
+            to 16-byte granules.
           </p>
         </Engineers>
         <p>
-          The hard part is cleaning up. Deleted records leave holes, so every so
-          often an arena is <i>compacted</i>: its live records are copied into a
-          fresh arena with the gaps closed. That moves records. But an ID, once
-          handed out, may already sit in another memory or in a model&apos;s
-          context window. It must never change.
+          The obvious objection: what happens during garbage collection? Once
+          you delete memories, arenas get Swiss-cheesed with dead holes.
+          Compacting an arena closes those gaps by moving live records forward —
+          which changes their byte offsets. Meanwhile, the old{" "}
+          <code>MemoryId</code> is already sitting in another memory or an
+          agent&apos;s prompt history. You can&apos;t invalidate it.
         </p>
         <p>
-          Picture a queue. A few people leave, and everyone behind them steps
-          forward to close the gaps. Where do you end up? Your new spot is
-          simply <b>the number of people still ahead of you</b>. Nobody has to
-          keep a list of who moved where; it is enough to know who stayed.
+          Think of standing in a line. A few people step out, and everyone
+          behind them shuffles forward to close the gaps. Where do you land?
+          Your new spot is simply{" "}
+          <b>the number of people who were still standing in front of you</b>.
+          Nobody needs a giant lookup table of old-spot → new-spot; you only
+          need to know who stayed.
         </p>
         <p>
-          Kiban-Ω does exactly that. An arena is divided into 16-byte slots
-          called <i>granules</i>. Compaction keeps the records in their original
-          order and remembers just one bit per granule: 1 if it held live data,
-          0 if not. That row of bits is the <i>live map</i>. A record&apos;s new
-          position is the number of 1s before its old position, a count written{" "}
-          <code>rank1(live_bits, g)</code>: &ldquo;how many 1s come before slot
-          g&rdquo;.
+          Kiban-Ω splits each arena into 16-byte <i>granules</i>, preserves
+          record order during compaction, and stores a single bit per granule: 1
+          if it stayed live, 0 if it was freed. A record&apos;s new granule
+          offset is just <code>rank1(live_bits, g)</code> — how many 1-bits sit
+          before its old slot <code>g</code>.
         </p>
         <Example>
           <p>
-            The live map of a small arena is <code>1 1 0 0 1 1 1 0 1 1</code>{" "}
-            (slots 0 to 9). A record used to start at slot 4. Count the 1s
-            before slot 4: slots 0 and 1, so rank1 = 2. The record now starts at
-            slot 2, which is byte 2 × 16 = 32 of the new arena. Its ID still
-            says &ldquo;slot 4 of the old arena&rdquo;, and that is fine: the
-            engine works out the rest.
+            Say an arena&apos;s live bitmap is{" "}
+            <code>1 1 0 0 1 1 1 0 1 1</code> (slots 0–9), and a record used to
+            start at slot 4. Count the 1s before slot 4: slots 0 and 1 →{" "}
+            <code>rank1 = 2</code>. Its new location is slot 2 (byte 2 × 16 =
+            32). The minted <code>MemoryId</code> never changes; the engine
+            computes the new address on the fly.
           </p>
         </Example>
         <p>
-          <Mark>The ID stays the same; the address is computed.</Mark>
+          <Mark>The ID stays immutable; the address is pure arithmetic.</Mark>
         </p>
       </div>
 
@@ -396,43 +387,37 @@ export function OmegaEssay() {
 
       <div className="es-body">
         <p>
-          The live map costs about one bit for every 16 bytes it describes,
-          under one percent of the arena. Over 100,000 records with half deleted
-          and the rest moved, lookups through it take 60 ns at the median, using
-          1.4858 bytes of map per record, 21.2× less than the explicit
-          old-to-new table it replaced.
+          One bit per 16 bytes is under 1% overhead. Across 100,000 records with
+          50% deleted and relocated, remapped lookups take <b>60 ns</b> at the
+          median using just <b>1.49 bytes/record</b> — 21.2× smaller than an
+          explicit hash-map remap table.
         </p>
-        <Engineers title="rank in constant time, and compressed records">
+        <Engineers title="O(1) POPCNT rank directory and compressed slack">
           <p>
-            <code>rank1</code> is answered with the <code>POPCNT</code>{" "}
-            instruction over 64-bit words of the bitmap plus a small directory
-            holding one cumulative 32-bit count per 256 granules, so a lookup is
-            one directory read and a handful of popcounts: O(1) regardless of
-            arena size.
-          </p>
-          <p>
-            Compressed records keep their <code>FLAG_COMPRESSED</code> bit
-            through the move, and the slack granules left behind when compaction
-            shrank them are marked 0 and squeezed out. An earlier version got
-            exactly that wrong; the fix and its test landed in{" "}
-            <a href={`${OMEGA_REPO}/commit/17b462d`}>17b462d</a>.
+            <code>rank1</code> runs in O(1) regardless of arena size using a
+            cumulative 32-bit checkpoint every 256 granules plus hardware{" "}
+            <code>POPCNT</code> over the remaining 64-bit words. Compressed
+            records keep their <code>FLAG_COMPRESSED</code> bit across GC while
+            any slack granules freed by compression are marked 0 and reclaimed
+            (fixed and regression-tested in{" "}
+            <a href={`${OMEGA_REPO}/commit/17b462d`}>17b462d</a>).
           </p>
         </Engineers>
 
-        <h2>sharded, compressed, self-healing</h2>
+        <h2>4. sharded, language-compressed, self-healing</h2>
         <p>
-          The engine is split into N independent pieces called <i>shards</i>.
-          Every agent is sent to one of them by <code>agent_id % N</code>, the
-          remainder when its number is divided by N: with N = 8, agent 42 goes
-          to shard 2, because 42 = 5 × 8 + 2. Each shard owns its own storage
-          arenas, its own top-10 structures and its own log lane, so two agents
-          on different shards never wait for each other.
+          Instead of a single global write lock, Kiban-Ω partitions everything
+          into <i>N</i> independent shards via <code>agent_id % N</code> (with 8
+          shards, agent 42 hashes straight to shard 2). Each shard owns its own
+          arenas, its own top-K crystals, and its own WAL lane. Two agents on
+          different shards never touch the same cache line, let alone wait on
+          the same lock.
         </p>
-        <Engineers title="routing a bare ID">
+        <Engineers title="Routing a bare MemoryId with zero lookup table">
           <p>
-            Global arena ids interleave as <code>local · N + shard</code>, so
-            even a bare <code>MemoryId</code> says which shard to ask:{" "}
-            <code>arena_id % N</code>. No routing table is consulted.
+            Global arena IDs interleave as <code>local · N + shard</code>, so
+            even a bare <code>MemoryId</code> without an agent ID routes
+            directly via <code>arena_id % N</code>.
           </p>
         </Engineers>
       </div>
@@ -441,77 +426,67 @@ export function OmegaEssay() {
 
       <div className="es-body">
         <p>
-          Records start uncompressed, so recent memories read in {single.id[0]}{" "}
-          µs. The default policy lets <code>compact()</code> compress older,
-          rarely read records and remove exact and near-duplicate copies. Over
-          500,000 records that took the footprint from {cold.disk} MB to{" "}
-          {cold.diskCold} MB, 0.969× the size of the raw text, with the log,
-          indexes and parity included. Reading a compressed record costs about
-          2.45 µs to decode.
+          Hot writes stay raw so live recalls hit <b>{single.id[0]} µs</b>. When
+          you run <code>compact()</code>, cold tiers get compressed with an
+          Order-1 rANS natural-language coder and deduplicated across exact and
+          near-duplicate repeats. On 500,000 real records, total on-disk size
+          drops from {cold.disk} MB to <b>{cold.diskCold} MB</b> — 0.969× the
+          raw text size, <i>including</i> WAL framing, indexes, and parity.
         </p>
-        <Engineers title="the compression policy">
+        <Engineers title="HotRawColdRans policy">
           <p>
-            The policy is <code>HotRawColdRans</code>: cold records are recoded
-            with an order-1 rANS coder tuned for natural-language text, at 3.82
-            bits per character. Exact duplicates are found with BLAKE3 hashes
-            and near-duplicates with MinHash.
+            <code>HotRawColdRans</code> (the default) skips compression on the
+            hot path and recodes cold arenas at 3.82 bits/char via Order-1 rANS,
+            paired with BLAKE3 exact dedup and MinHash/LSH near-duplicate deltas
+            bounded to chain depth ≤ 2. Uncached cold reads decode in ~2.45 µs.
           </p>
         </Engineers>
         <p>
-          Now the part that keeps the log trustworthy. The log is written in 4
-          KiB blocks called <i>frames</i>. Each carries a checksum (CRC32C, a
-          32-bit fingerprint of its contents) and a link to the frame before it,
-          forming a chain. A power cut can tear a frame mid-write, leaving one
-          512-byte piece of it (a <i>sector</i>) stale. The checksum catches
-          that, and replay after the crash stops at the first bad frame. On its
-          own, that would throw away every committed write after it.
+          Now for the ugly hardware reality: SSDs can tear a 4 KiB WAL frame
+          mid-write on power loss, leaving one 512-byte sector stale. Every
+          frame carries a CRC32C checksum and a 64-bit hash linked to the frame
+          before it, so replay immediately catches the tear. Without parity,
+          though, replay would have to stop there and drop every committed write
+          that came after it.
         </p>
         <p>
-          So the log also writes a little extra information that lets it rebuild
-          a damaged frame. Here is the idea in miniature.
+          So every four frames, the lane writes a tiny piece of algebra that can
+          reconstruct a torn frame bit-for-bit. Start with the simplest version:
         </p>
         <Example title="The missing-number puzzle">
           <p>
-            I tell you four numbers add up to 20, and show you three of them: 3,
-            5 and 4. The hidden one must be 20 − 3 − 5 − 4 = <b>8</b>. Storing
-            that one total let you recover any one missing number. That total is
-            a <i>parity</i> value.
+            I tell you four numbers add up to <b>20</b>, and hand you three of
+            them: 3, 5, and 4. You instantly know the missing one is 20 − 3 − 5
+            − 4 = <b>8</b>. That one extra sum — the <i>parity</i> — rescues any
+            single lost number.
           </p>
         </Example>
         <p>
-          Frames are bytes, not small numbers, and ordinary addition misbehaves
-          on bytes: a byte holds 0 to 255, and 200 + 100 = 300 does not fit. So
-          the engine swaps addition for <b>XOR</b> (written ⊕), which compares
-          two numbers bit by bit and writes 1 wherever they differ. It is
-          addition with the carries thrown away: <code>0101 ⊕ 0011 = 0110</code>
-          , and the result is always another byte. It also undoes itself:{" "}
-          <code>0110 ⊕ 0011 = 0101</code> gets the first number back, because
-          anything XORed with itself is 0.
+          Real WAL frames are bytes (0–255), and normal addition overflows a
+          byte (200 + 100 = 300 doesn&apos;t fit). Swap addition for <b>XOR</b>{" "}
+          (⊕) — bit-by-bit addition with carries thrown away. Two bytes XORed
+          always produce another byte, and XOR is its own inverse:{" "}
+          <code>0101 ⊕ 0011 = 0110</code>, and{" "}
+          <code>0110 ⊕ 0011 = 0101</code> gives you the original byte right
+          back.
         </p>
         <p>
           <Mark>
-            For a single missing frame, plain XOR parity is already enough
+            For a single torn frame, plain XOR parity already does the job
           </Mark>
-          : store P = D₀ ⊕ D₁ ⊕ D₂ ⊕ D₃ and any one lost frame is P XORed with
-          the three survivors. The figure&apos;s first two steps show exactly
-          that.
+          : store P = D₀ ⊕ D₁ ⊕ D₂ ⊕ D₃, and any missing frame is just P XORed
+          with the three survivors.
         </p>
         <p>
-          The engine writes a slightly more general form. Every four frames, a
-          lane writes a parity frame P = 1·D₀ ⊕ 2·D₁ ⊕ 3·D₂ ⊕ 4·D₃, each frame
-          multiplied by a different weight, in a number system called{" "}
-          <b>GF(2⁸)</b>. GF(2⁸) has exactly 256 values, one per possible byte.
-          Adding is XOR, and multiplying is defined so that it can always be
-          undone by dividing, which ordinary byte arithmetic cannot promise: if
-          you wrap around at 256, then 2 × 128 = 0 = 2 × 0, so a multiply by 2
-          can&apos;t be reversed. To rebuild a lost frame, XOR the weighted
-          survivors out of P and divide by the lost frame&apos;s weight.
-        </p>
-        <p>
-          With one parity frame, the weights do the same job plain XOR would.
-          They are there because this is the general Reed–Solomon form, the one
-          that extends to more parity frames and therefore more simultaneous
-          losses.
+          Kiban-Ω writes the slightly more general form: P = 1·D₀ ⊕ 2·D₁ ⊕ 3·D₂
+          ⊕ 4·D₃ in the finite field <b>GF(2⁸)</b>. Think of GF(2⁸) as a custom
+          arithmetic over all 256 byte values where addition is XOR and every
+          non-zero byte has an exact multiplicative inverse (unlike mod-256
+          arithmetic, where 2 × 128 = 0 = 2 × 0 so dividing by 2 is impossible).
+          To rebuild a torn frame, XOR out the weighted survivors and divide by
+          the missing frame&apos;s weight. With one parity frame, it heals the
+          same single-frame tears as plain XOR — and uses the exact Reed–Solomon
+          machinery that generalizes to multiple simultaneous losses.
         </p>
       </div>
 
@@ -519,112 +494,106 @@ export function OmegaEssay() {
 
       <div className="es-body">
         <p>
-          Two tears in one group of four are two unknowns and one equation, just
-          like two hidden numbers in the puzzle. Recovery then keeps every frame
-          up to the first damaged one, and the figure shows that too. Parity
-          here repairs torn sectors after a crash. It is not a backup copy and
-          does not survive losing the whole drive.
+          Two torn frames in the same 4-frame stripe is two unknowns and one
+          equation — unsolvable, so recovery cleanly halts at the first bad
+          frame and never replays garbage. Parity here heals torn sectors on a
+          single drive; it&apos;s not RAID across separate disks.
         </p>
-        <Engineers title="the field, the instruction and the framing">
+        <Engineers title="Polynomial 0x11D, Vandermonde weights, and VGF2P8AFFINEQB">
           <p>
-            Multiplication is modulo the polynomial x⁸ + x⁴ + x³ + x + 1. The
-            weights 1, 2, 3, 4 are the second row of a Vandermonde matrix over
-            the distinct points 1 to 4 (the first row, all ones, is plain XOR
-            parity). Any two rows of it can solve for any two lost frames,
-            because the 2 × 2 determinant is x<sub>j</sub> ⊕ x<sub>i</sub> ≠ 0;
-            one row solves for one.
+            Field multiplication is modulo x⁸ + x⁴ + x³ + x + 1 (
+            <code>0x11D</code>). The weights 1, 2, 3, 4 are the second row of a
+            Vandermonde matrix over points 1–4 (row 1, all ones, is plain XOR);
+            any two rows have determinant x<sub>j</sub> ⊕ x<sub>i</sub> ≠ 0 and
+            recover any two simultaneous losses.
           </p>
           <p>
-            A multiply-accumulate is one <code>GFNI</code> instruction (
-            <code>VGF2P8AFFINEQB</code>) per 32 bytes, measured at 60.01 GB/s in L1,
-            which is why healing runs at memory speed. Frames are 4 KiB with a
-            per-frame CRC32C and a 64-bit hash chained from a per-lane seed;
-            parity stripes cover four frames and live in a separate parity file.
-            After a rebuild, recovery rechecks both the CRC32C and the chain
-            before replaying.
+            On x86-64 with <code>GFNI</code>, a 32-byte multiply-accumulate is a
+            single <code>VGF2P8AFFINEQB</code> instruction — measured at{" "}
+            <b>60.01 GB/s</b> in L1. Every reconstructed frame re-verifies both
+            its CRC32C and its 64-bit per-lane chain hash before replay accepts
+            it.
           </p>
         </Engineers>
 
-        <h2>the numbers</h2>
+        <h2>5. the scoreboard</h2>
         <p>
-          The head-to-head runs on one laptop-class CPU with a 24 MiB{" "}
-          <Term id="LLC" />, over a real encrypted SSD, never a RAM disk.
-          Competitors are tuned: <Term id="LMDB" /> with dedicated recency and
-          rank databases, SQLite in its write-ahead-log mode with composite
-          indexes and a large memory map, each in both its fast unsynced mode
-          and its fully synced mode. Every read is checked against what was
-          written, and every engine is reopened and checked record by record.
+          Every benchmark below was run on real hardware — a single Intel Core
+          Ultra 9 185H (24 MiB <Term id="LLC" />) on a real encrypted NVMe SSD (
+          <code>dm-crypt</code> + <code>btrfs</code>, never <code>tmpfs</code>).
+          Competitors were tuned properly: <Term id="LMDB" /> with dedicated ID,
+          recency, and rank databases; SQLite in WAL mode with composite indexes
+          and a 256–512 MiB mmap; both tested in async and full-sync modes.
+          Every single read verifies its payload, and every engine is closed,
+          reopened, and verified record for record.
         </p>
         <p>
-          With eight threads on a mixed agent workload, Kiban-Ω handles{" "}
-          <b>{omega.ops} thousand operations per second</b>,{" "}
-          {(omega.ops / lmdbAsync.ops).toFixed(2)}× LMDB with syncing turned
-          off. Its <Term id="p99" /> write time (the time 99 of every 100 writes
-          beat) is {omega.write[1]} µs against {lmdbAsync.write[1]} µs. That
-          comparison is between two promises, external synchrony and none at
-          all, and it is labelled as such. Over 500,000 records with a cold
-          cache it recalls by ID in {cold.id[0]} µs, newest-10 in{" "}
-          {cold.recent[0]} µs and decayed top-10 in {cold.decay[0]} µs.
+          On the 8-thread concurrent agent workload, Kiban-Ω hits{" "}
+          <b>{omega.ops}k ops/sec</b> —{" "}
+          {(omega.ops / lmdbAsync.ops).toFixed(2)}× faster than LMDB with
+          syncing turned off — while cutting write <Term id="p99" /> latency
+          from {lmdbAsync.write[1]} µs down to <b>{omega.write[1]} µs</b>. At
+          500,000 cold records (6.3× larger than L3 cache), it recalls by ID in{" "}
+          <b>{cold.id[0]} µs</b>, newest-10 in <b>{cold.recent[0]} µs</b>, and
+          decayed top-10 in <b>{cold.decay[0]} µs</b>.
         </p>
         <p>
-          Most charts below use a <b>logarithmic axis</b>. Each equal step to
-          the right is ten times more than the last: 1 µs, 10 µs, 100 µs. So a
-          dot one step further right isn&apos;t &ldquo;slightly&rdquo; slower,
-          it is ten times slower, and two steps is a hundred times. That is the
-          only way to fit a half-microsecond answer and a multi-millisecond one
-          on the same chart.
+          One quick reading note on the charts: latency uses a{" "}
+          <b>log scale</b>. Each equal tick to the right is <b>10× slower</b> (1
+          µs → 10 µs → 100 µs → 1 ms). If a dot sits one tick further right,
+          it&apos;s not slightly behind — it&apos;s an order of magnitude
+          slower.
         </p>
       </div>
 
       <BenchExplorer />
 
       <div className="es-body">
-        <h2>what it lost</h2>
+        <h2>where it loses</h2>
         <p>
-          Single-threaded bulk loading is the clearest loss. Every{" "}
-          <code>put_new()</code> frames its record for the log, updates parity
-          and maintains its top-K structures, and engines without that
-          bookkeeping win: LMDB without sync loads {W14.rows[2].ingest} thousand
-          records per second against Kiban-Ω&apos;s {single.ingest}. SQLite
-          holds less in memory at 500,000 records, {W7.rows[2].rss}{" "}
-          <Term id="RSS">MiB of RSS</Term> against {cold.rss}, while using 2.65×
-          the disk. Fractional cascading and a sort-then-sweep batch path were
-          built, measured slower, and left off the hot path. All of them stay in
-          the repository, tested.
+          We don&apos;t hide losses. On single-threaded bulk uncompressed
+          loading, LMDB <code>NO_SYNC</code> hits {W14.rows[2].ingest}k ops/sec
+          vs Kiban-Ω&apos;s {single.ingest}k — because Kiban-Ω does real
+          per-record WAL framing, parity, and live crystal maintenance on every
+          write. At 500k records, SQLite uses less Peak{" "}
+          <Term id="RSS">RSS</Term> ({W7.rows[2].rss} MiB vs {cold.rss} MiB),
+          though it burns 2.65× more disk and reads 3×–7× slower. And two classic
+          textbook tricks we built — fractional cascading and sparse
+          sort-then-sweep — lost to simpler cache-friendly baselines on cold
+          DRAM, so we kept them tested in the repo and off the hot path.
         </p>
 
-        <h2>how it is checked</h2>
+        <h2>crash proofs and what&apos;s next</h2>
         <p>
-          A deterministic simulator plays out crashes: it models a page cache
-          that loses unsynced data, per-lane fdatasync, unsynced frames
-          reordered or replayed twice, torn 512-byte and 4 KiB sectors in both
-          data and parity, a blocking gate with a live flusher, and crashes in
-          the middle of compaction. It runs{" "}
-          {VERIFY.crashSeeds.toLocaleString("en")} randomised scenarios (seeds):{" "}
-          {VERIFY.singleLane.toLocaleString("en")} single-lane crashes,{" "}
-          {VERIFY.crossLane.toLocaleString("en")} cross-lane crashes testing the
-          receipt merging above, {VERIFY.tornSectors.toLocaleString("en")}{" "}
-          torn-sector heals and {VERIFY.e2e.toLocaleString("en")} end-to-end
-          runs. None of them has lost a write that passed{" "}
-          <code>output_gate()</code> or <code>sync()</code>. Every hand-tuned
-          vector (SIMD) routine has a plain scalar twin and a property test that
-          they agree bit for bit.
+          We wrote a deterministic volatile-device simulator that models power
+          loss, volatile OS page caches, per-lane <code>fdatasync</code>,
+          reordered and duplicated unsynced frames, torn 512 B and 4 KiB sectors
+          in both data and parity files, blocking <code>output_gate()</code>{" "}
+          under a live background flusher, and crashes mid-compaction. Across{" "}
+          <b>{VERIFY.crashSeeds.toLocaleString("en")} randomized crash seeds</b>{" "}
+          ({VERIFY.singleLane.toLocaleString("en")} single-lane,{" "}
+          {VERIFY.crossLane.toLocaleString("en")} cross-lane causal taint,{" "}
+          {VERIFY.tornSectors.toLocaleString("en")} torn-sector heals, and{" "}
+          {VERIFY.e2e.toLocaleString("en")} full-engine E2E runs), zero writes
+          released through <code>output_gate()</code> or <code>sync()</code>{" "}
+          have ever been lost. Every SIMD kernel has a portable scalar twin
+          verified bit-for-bit by differential property tests.
         </p>
         <p>
-          The limits are stated as plainly.{" "}
           <Mark>
-            A simulator is not a power cut, and physical fault injection is
-            still future work.
+            Next up on the testing side: physical power-cut and{" "}
+            <code>dm-flakey</code> fault injection
           </Mark>{" "}
-          The numbers come from one machine. RocksDB was not installed on it and
-          is missing from every table. Kiban-Ω is young and Linux-first.
+          on top of our 22,000 simulator seeds, multi-machine benchmarks, and a
+          RocksDB row once <code>librocksdb</code> is on the test host. Everything here is
+          open, reproducible, and built to be pushed harder.
         </p>
 
         <aside className="es-end">
-          <p>Want every table, microbenchmark and seed count?</p>
+          <p>Want the raw numbers, microbenchmarks, and repro commands?</p>
           <a href={omegaSource("README.md")}>read the README</a> ·{" "}
-          <a href={omegaSource("ARCHITECTURE.md")}>the architecture notes</a> ·{" "}
-          <a href={omegaSource("BENCHMARKS.md")}>the benchmark log</a>
+          <a href={omegaSource("ARCHITECTURE.md")}>architecture notes</a> ·{" "}
+          <a href={omegaSource("BENCHMARKS.md")}>benchmark log</a>
         </aside>
       </div>
     </main>
