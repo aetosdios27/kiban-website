@@ -4314,6 +4314,99 @@ html:root .px {
   line-height: 1.5;
   color: #a9a9a9;
 }
+/* Ω: the plain-English lead line, readable captions, and the asides. */
+.om-what {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 14px var(--s-2);
+  border-bottom: 1px solid var(--border);
+  font: 16px / 1.55 var(--font-sans);
+  color: #d6d6d6;
+}
+.om-what b {
+  font: 400 11.5px var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+.om-cap small {
+  max-width: 78ch;
+  font: 15px / 1.55 var(--font-sans);
+  color: #a9a9a9;
+}
+.om-cap small a {
+  color: var(--foreground);
+}
+.om-eng {
+  margin: 0 0 var(--s-3);
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--primary);
+  background: #050505;
+}
+.om-eng summary {
+  padding: 12px var(--s-2);
+  cursor: pointer;
+  font: 600 16px / 1.4 var(--font-sans);
+  color: var(--foreground);
+}
+.om-eng summary span {
+  margin-right: 8px;
+  font: 400 11.5px var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+.om-eng summary:focus-visible {
+  outline-offset: -2px;
+}
+.om-eng > div {
+  padding: 0 var(--s-2) var(--s-1);
+  font-size: 17px;
+  line-height: 1.6;
+}
+.om-ex {
+  margin: 0 0 var(--s-3);
+  padding: var(--s-2);
+  border: 1px dashed var(--border-strong);
+  font-size: 18px;
+  line-height: 1.6;
+}
+.om-ex-h {
+  margin: 0 0 var(--s-1) !important;
+  font: 400 11.5px var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+.om-ex p:last-child,
+.om-eng p:last-child {
+  margin-bottom: var(--s-1);
+}
+.om-ex ol,
+.om-ex ul {
+  margin: 0 0 var(--s-1);
+  padding-left: 1.2em;
+}
+.om-ex code,
+.om-eng code {
+  font-family: var(--font-code);
+  font-size: 0.9em;
+  color: var(--foreground);
+}
+.om-scale-note {
+  margin: var(--s-1) 0 0;
+  max-width: 78ch;
+  font: 15px / 1.55 var(--font-sans);
+  color: #a9a9a9;
+}
+.om-scale-note b {
+  font-weight: 600;
+  color: var(--foreground);
+}
+.om-stage-steps {
+  margin-bottom: var(--s-2);
+}
 .lib-card-omega h3 {
   font-size: clamp(30px, 3.4vw, 44px);
 }

@@ -61,12 +61,23 @@ export function LightConeTimeline() {
       figRef={ref}
       n="Ω1a"
       title="one agent turn: per-op fdatasync vs Light-Cone"
+      what={
+        <>
+          Two timelines for the same agent turn: save some memories, then ask
+          the language model. The top row waits for the disk after every single
+          save before it may ask. The bottom row asks straight away and lets the
+          disk catch up while the model is thinking; it only checks that
+          everything is saved at the very end, before the answer leaves.
+        </>
+      }
       caption={
         <>
-          Durations are the measured medians on the benchmark NVMe:{" "}
-          {SYNC.toFixed(3)} ms for a synced put_durable(),{" "}
-          {LIGHT_CONE.lightPutNs} ns for a Light-Cone put(), and the default{" "}
-          {TICK} ms flush interval, drawn at its worst phase.
+          Bar lengths are real measured medians from the benchmark SSD: about{" "}
+          {SYNC.toFixed(1)} ms for one write that waits for the disk
+          (put_durable), {LIGHT_CONE.lightPutNs} nanoseconds for a write that
+          does not (put), and a background save every {TICK} ms. The bottom row
+          is drawn at its unluckiest timing, with the writes landing just after
+          a save has started.
         </>
       }
       controls={
@@ -349,7 +360,7 @@ const START: World = {
   a: [0, 0, 0, 0],
   b: [0, 0, 0, 0],
   gate: "idle",
-  note: "Four lanes, everything durable so far. Both cores hold an empty token vector, ⊥ = [0, 0, 0, 0].",
+  note: "Four lanes, everything saved so far. Both cores hold an empty receipt, [0, 0, 0, 0]: they depend on nothing yet.",
 };
 
 const STEPS = [
@@ -374,27 +385,27 @@ function world(step: number, join: boolean): World {
     w.appended[0] = 6;
     w.a[0] = 6;
     w.note =
-      "A's put_new returns at once with token (lane 0, lsn 6). Lane 0 has appended it, but it is not on media yet.";
+      "A's write returns at once with a receipt for lane 0, entry 6. Lane 0 holds it in memory, but it is not on disk yet.";
     w.pulse = { who: "a", lane: 0 };
   }
   if (step >= 2) {
     if (join) w.b = w.b.map((v, i) => Math.max(v, w.a[i]));
     w.note = join
-      ? "B read A's write, so B's vector absorbs A's: vec_B ⊔ vec_A = [max(0,6), 0, 0, 0]. B is now causally tainted by lane 0."
-      : "Without the join, B reads A's write but keeps no record of it. B's vector is still ⊥.";
+      ? "B read A's write, so B merges A's receipt into its own, slot by slot, keeping the larger number: [max(0,6), 0, 0, 0] = [6, 0, 0, 0]. Whatever B says next depends on lane 0, entry 6."
+      : "Without the join, B reads A's write but keeps no record of it. B's receipt is still [0, 0, 0, 0].";
     w.pulse = join ? { who: "b", lane: 0 } : undefined;
   }
   if (step >= 3) {
     w.appended[2] = 3;
     w.b[2] = 3;
     w.note = join
-      ? "B writes on lane 2 and records token (lane 2, lsn 3): vec_B = [6, 0, 3, 0]."
-      : "B writes on lane 2: vec_B = [0, 0, 3, 0]. Lane 0 has been forgotten.";
+      ? "B writes on lane 2, entry 3, and records that too: B's receipt is now [6, 0, 3, 0]."
+      : "B writes on lane 2, entry 3: B's receipt is [0, 0, 3, 0]. The dependency on lane 0 has been forgotten.";
     w.pulse = { who: "b", lane: 2 };
   }
   if (step >= 4) {
     const lanes = gate();
-    w.note = `output_gate compares vec_B with each lane's durable LSN. It must wait on lane${lanes.length > 1 ? "s" : ""} ${lanes.join(" and ")}.`;
+    w.note = `B wants to reply. output_gate compares B's receipt with how far each lane has been saved. It must wait on lane${lanes.length > 1 ? "s" : ""} ${lanes.join(" and ")}.`;
     w.pulse = undefined;
   }
   if (step >= 5) {
@@ -402,14 +413,14 @@ function world(step: number, join: boolean): World {
     const lanes = gate();
     w.note =
       w.gate === "released"
-        ? "Lane 2 is durable, so the lane-local gate opens. B's reply leaves the process, built on A's write, which is still only in RAM. A crash now erases a fact the world has already seen."
-        : `Lane 2 is durable. The gate still holds: lane ${lanes.join(", ")} has not reached LSN ${w.b[lanes[0]]}.`;
+        ? "Lane 2 is saved, so a gate that only looks at B's own lane opens. B's reply leaves the process, built on A's write, which is still only in memory. A crash now erases a fact the world has already seen."
+        : `Lane 2 is saved. The gate still holds: lane ${lanes.join(", ")} has not been saved up to entry ${w.b[lanes[0]]}.`;
   }
   if (step >= 6) {
     w.durable[0] = 6;
     gate();
     w.note = join
-      ? "Lane 0 syncs. Every lane in vec_B is durable, and only now does B's output leave. A crash at any step loses nothing the world saw."
+      ? "Lane 0 is saved. Every entry on B's receipt is on disk, and only now does B's reply leave. A crash at any step loses nothing the world saw."
       : "Lane 0 syncs eventually, but the reply had already left before it did.";
   }
   return w;
@@ -438,7 +449,18 @@ export function CausalTaint() {
     <Fig
       n="Ω1b"
       title="CausalTokenVec: durability that follows causality across lanes"
-      caption="A token vector holds the highest LSN a core depends on, per lane. Reading another core's write joins its vector by elementwise max. The crash simulator checks this exact property across 10,000 cross-lane seeds."
+      what={
+        <>
+          Four append-only logs (lanes) on the left. Each square is one entry,
+          numbered by its position in that lane (its LSN). Hollow squares are
+          written but not yet saved to disk; filled squares are saved. In the
+          middle, each core keeps a receipt: for every lane, the highest entry
+          number it depends on. Step through the story, then press{" "}
+          <i>remove the join</i> and <i>crash here</i> to see what goes wrong
+          without it.
+        </>
+      }
+      caption="A core's receipt (its token vector) lists, per lane, the highest entry number it depends on. When a core reads another core's write, it merges that core's receipt into its own by taking the larger number in each slot. The engine's crash simulator checks exactly this rule across 10,000 randomised cross-lane crashes."
       controls={
         <>
           <button
@@ -489,7 +511,7 @@ export function CausalTaint() {
         aria-label="Four WAL lanes with appended and durable LSNs, and two cores' token vectors"
       >
         <text x={0} y={22} className="om-h">
-          wal lanes · appended □ durable ■
+          log lanes · written □ saved to disk ■
         </text>
         {Array.from({ length: LANES }, (_, lane) => {
           const y = 44 + lane * 44;
@@ -544,14 +566,14 @@ export function CausalTaint() {
         <Vec
           x={420}
           y={44}
-          label="vec_A (core A)"
+          label="core A's receipt (vec_A)"
           v={w.a}
           pulse={w.pulse?.who === "a" ? w.pulse.lane : -1}
         />
         <Vec
           x={420}
           y={150}
-          label="vec_B (core B)"
+          label="core B's receipt (vec_B)"
           v={w.b}
           pulse={w.pulse?.who === "b" ? w.pulse.lane : -1}
           durable={step >= 4 ? w.durable : undefined}
@@ -599,7 +621,7 @@ export function CausalTaint() {
           <text x={16} y={92} className="om-t">
             {w.gate === "idle"
               ? "B has nothing to emit yet"
-              : "∀ lane i: durable[i] ≥ vec_B[i]"}
+              : "every lane saved up to B's receipt?"}
           </text>
         </g>
 

@@ -292,13 +292,23 @@ export function BenchExplorer() {
     <Fig
       n="Ω5"
       title="the head-to-head, and what we lost"
+      what={
+        <>
+          Kiban-Ω against LMDB and SQLite on the same machine. Pick a workload
+          on the top row and a measurement below it. For speed charts, each
+          row&apos;s dot is a typical request (the median) and the line
+          stretches out to the slow 1-in-100 and 1-in-1,000 requests, so shorter
+          and further left is better. Yellow is Kiban-Ω. The last tab lists
+          where Kiban-Ω lost.
+        </>
+      }
       caption={
         <>
           Every value is copied from the engine&apos;s{" "}
           <a href={omegaSource("README.md")}>README at commit 35ab067</a>,
-          measured on a Core Ultra 9 185H over a real NVMe with dm-crypt and
-          btrfs, with every read verified. RocksDB was not installed on the host
-          and is absent.
+          measured on one laptop-class Intel Core Ultra 9 185H with a real
+          encrypted NVMe SSD, and every read was checked against what was
+          written. RocksDB was not installed on that machine and is absent.
         </>
       }
     >
@@ -354,6 +364,27 @@ export function BenchExplorer() {
             hover={hover}
             setHover={setHover}
           />
+          {(metric.kind === "tail" || log) && (
+            <p className="om-scale-note">
+              <b>Reading the log scale:</b> the axis is stretched so each equal
+              step to the right is ten times more than the last (1, 10, 100,
+              1,000).{" "}
+              {metric.kind === "tail" ? (
+                <>
+                  A dot one gridline further right is not &ldquo;a bit
+                  slower&rdquo;; it is ten times slower. Two gridlines is a
+                  hundred times. That is the only way to fit a half-microsecond
+                  answer and a multi-millisecond one on the same chart.
+                </>
+              ) : (
+                <>
+                  A bar that reaches one gridline further is not &ldquo;a bit
+                  bigger&rdquo;; it is ten times bigger. Switch to linear scale
+                  to see the raw proportions.
+                </>
+              )}
+            </p>
+          )}
           <p className="om-readout">
             {hover !== null && metric.rows[hover] ? (
               <>

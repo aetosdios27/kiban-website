@@ -9,8 +9,9 @@ import {
   type RefObject,
 } from "react";
 
-// The drafting kit for the Kiban-Ω figures: a framed stage, a title block in
-// the library's style, labelled sliders, and two hooks that keep animation
+// The drafting kit for the Kiban-Ω essay: a framed stage with a plain-English
+// lead line, a title block in the library's style, labelled sliders, asides
+// for worked examples and engine internals, and two hooks that keep animation
 // honest (it pauses off screen and respects reduced motion).
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
@@ -66,10 +67,14 @@ export function useFrame(active: boolean, tick: (dt: number) => void) {
   }, [active]);
 }
 
-/** One numbered figure: a stage, its controls, and a title block. */
+/**
+ * One numbered figure: a plain-English "what you're looking at" line, the
+ * stage, its controls, and a title block whose caption reads as prose.
+ */
 export function Fig({
   n,
   title,
+  what,
   caption,
   controls,
   children,
@@ -77,6 +82,7 @@ export function Fig({
 }: {
   n: string;
   title: string;
+  what: ReactNode;
   caption: ReactNode;
   controls?: ReactNode;
   children: ReactNode;
@@ -84,14 +90,55 @@ export function Fig({
 }) {
   return (
     <figure ref={figRef} className="om-fig">
+      <p className="om-what">
+        <b>What you&apos;re looking at</b>
+        <span>{what}</span>
+      </p>
       <div className="om-stage">{children}</div>
       {controls && <div className="om-controls">{controls}</div>}
-      <figcaption className="lx-block">
+      <figcaption className="lx-block om-cap">
         <b>fig. {n}</b>
         <span>{title}</span>
         <small>{caption}</small>
       </figcaption>
     </figure>
+  );
+}
+
+/**
+ * Low-level engine mechanics, folded away so the main line of the essay
+ * stays readable. Systems engineers open it; everyone else can skip it.
+ */
+export function Engineers({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <details className="om-eng">
+      <summary>
+        <span>For engineers</span> {title}
+      </summary>
+      <div>{children}</div>
+    </details>
+  );
+}
+
+/** A small worked example with real numbers, set apart from the prose. */
+export function Example({
+  title = "Worked example",
+  children,
+}: {
+  title?: string;
+  children: ReactNode;
+}) {
+  return (
+    <aside className="om-ex">
+      <p className="om-ex-h">{title}</p>
+      {children}
+    </aside>
   );
 }
 

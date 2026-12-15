@@ -146,12 +146,25 @@ export function MemoryIdFigure() {
     <Fig
       n="Ω3"
       title="the 128-bit MemoryId, and GC that never changes it"
+      what={
+        <>
+          Top: one record&apos;s ID, drawn as its 128 bits and split into the
+          fields that say where the record lives. Middle: the storage area
+          (arena), cut into 16-byte slots (granules), with seven records in it.
+          Delete a record or two, then step through garbage collection: the
+          survivors slide left to close the gaps, like a queue stepping forward,
+          and the last panel shows how the old ID still finds its record&apos;s
+          new spot by counting the live slots in front of it.
+        </>
+      }
       caption={
         <>
-          The ID and check bits are computed live with the engine&apos;s own
-          functions. One granule is 16 bytes and each record carries a 28-byte
-          header, so spans here are to scale. The rank1 directory adds one
-          cumulative count per 256 granules, which keeps the lookup O(1).
+          The ID and its check bits are computed live with the engine&apos;s own
+          functions, and record sizes are to scale: each slot is 16 bytes and
+          each record carries a 28-byte header. A record&apos;s new position is
+          simply &ldquo;how many live slots came before it&rdquo;, which the
+          engine counts with a few machine instructions; the details are in the
+          engineers&apos; note under this figure.
         </>
       }
       controls={
@@ -281,7 +294,9 @@ export function MemoryIdFigure() {
         {/* Old arena */}
         <text x={AX0} y={196} className="om-h">
           arena {OLD_ARENA}{" "}
-          {phase >= 3 ? "· bytes dropped, remap kept" : "· 16-byte granules"}
+          {phase >= 3
+            ? "· old bytes dropped, only the live map kept"
+            : "· old arena, in 16-byte slots"}
         </text>
         <g opacity={phase >= 3 ? 0.35 : 1}>
           {RECORDS.map((r) => {
@@ -350,7 +365,7 @@ export function MemoryIdFigure() {
         {phase >= 1 && (
           <g>
             <text x={AX0} y={282} className="om-t">
-              live_bits
+              live map
             </text>
             {live.map((on, k) => {
               const counted = phase >= 3 && isLive && k < g;
@@ -397,7 +412,9 @@ export function MemoryIdFigure() {
         {/* New arena */}
         <text x={AX0} y={348} className="om-h">
           arena {NEW_ARENA}{" "}
-          {phase >= 2 ? "· live records, same order, packed" : "· empty"}
+          {phase >= 2
+            ? "· new arena: survivors, same order, gaps closed"
+            : "· new arena, empty"}
         </text>
         <rect
           x={AX0}
@@ -439,18 +456,18 @@ export function MemoryIdFigure() {
 
         {/* Resolve */}
         <text x={AX0} y={446} className="om-h">
-          get_id(r{selected}) after gc
+          reading r{selected} by its old ID after gc
         </text>
         {phase < 3 ? (
           <text x={AX0} y={474} className="om-t">
-            Before GC: arena {OLD_ARENA}, offset {g * GRANULE}. One load, verify
-            stored_id and CRC32C, return.
+            Before GC: the ID says arena {OLD_ARENA}, byte {g * GRANULE}. Jump
+            there, check the stored ID and checksum, return. No search.
           </text>
         ) : isLive ? (
           <>
             <text x={AX0} y={474} className="om-t-hi">
-              g = {g * GRANULE} / 16 = {g} · rank1(live_bits, {g}) = popcount of
-              bits before g = {rank}
+              old slot g = {g * GRANULE} / 16 = {g} · live slots before it:
+              rank1(live map, {g}) = {rank}
             </text>
             <text x={AX0} y={498} className="om-t-y">
               new_offset = base 0 + {rank} · 16 = {rank * GRANULE} in arena{" "}
@@ -458,20 +475,20 @@ export function MemoryIdFigure() {
               {rec.compressed ? " · FLAG_COMPRESSED kept" : ""}
             </text>
             <text x={AX0} y={522} className="om-t">
-              The caller&apos;s ID is unchanged, bit for bit. stored_id and CRC
-              0x{hex8(rec.crc)} are still verified on the read.
+              The caller&apos;s ID is unchanged, bit for bit. The stored ID and
+              checksum 0x{hex8(rec.crc)} are still verified on the read.
             </text>
           </>
         ) : (
           <text x={AX0} y={474} className="om-t-r">
-            r{selected} was tombstoned before GC: its bit is 0, so resolve
-            returns None and the read reports not found.
+            r{selected} was deleted before GC: its slots are 0 in the live map,
+            so the lookup finds nothing and the read reports not found.
           </text>
         )}
         <text x={AX0} y={550} className="om-t-s">
           {RECORDS.filter((r) => !dead.has(r.i)).length} live of{" "}
-          {RECORDS.length} · {live.filter(Boolean).length} of {TOTAL} granules
-          kept · remap cost: 1 bit per granule + one u32 per 256 granules
+          {RECORDS.length} records · {live.filter(Boolean).length} of {TOTAL}{" "}
+          slots kept · map cost: 1 bit per slot + one 32-bit count per 256 slots
         </text>
       </svg>
     </Fig>
