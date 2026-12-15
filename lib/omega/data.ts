@@ -3,7 +3,7 @@
 // changes, it changes in README.md / BENCHMARKS.md first.
 
 export const OMEGA_REPO = "https://github.com/aetosdios27/kiban-omega";
-export const OMEGA_COMMIT = "35ab06769cca6bfb7a26d3704bcf660b2c8322bf";
+export const OMEGA_COMMIT = "a86533d";
 export const omegaSource = (file: string) =>
   `${OMEGA_REPO}/blob/${OMEGA_COMMIT}/${file}`;
 
@@ -93,16 +93,16 @@ export const W7 = {
   setup:
     "159.3 MB raw payload, 6.3× the L3 cache. 50,000 random verified queries per workload. Peak RSS measured in isolated per-engine subprocesses.",
   contract:
-    "Kiban-Ω latencies are on hot-raw records before compact(); cold-compacted rANS reads take about 2.45 µs. Disk is shown before compact(), with the post-compact() footprint beside it.",
+    "Kiban-Ω latencies are on hot-raw records before compact(); cold-compacted rANS reads drop from 1.07 µs uncached to 0.07 µs p50 under the SIEVE cache. Disk is shown before compact(), with the post-compact() footprint beside it.",
   rows: [
     {
       name: "Kiban-Ω (HotRawColdRans)",
-      id: [0.36, 0.56, 0.69],
-      recent: [0.45, 0.62, 0.72],
-      decay: [0.19, 0.27, 0.37],
-      rss: 350.3,
-      disk: 262.1,
-      diskCold: 154.4,
+      id: [0.36, 0.51, 0.65],
+      recent: [0.38, 0.57, 0.68],
+      decay: [0.06, 0.24, 0.34],
+      rss: 249.8,
+      disk: 286.6,
+      diskCold: 162.5,
       lead: true,
     },
     {
@@ -287,9 +287,9 @@ export const NEGATIVE = [
   {
     id: "rss",
     title: "Peak RSS at 500k records (W7)",
-    ours: "350.3 MiB",
-    theirs: "209.2 MiB SQLite",
-    why: "SQLite holds less in memory, at the cost of 408.5 MB on disk (2.65× larger) and 3×–7× slower cold reads.",
+    ours: "249.8 MiB",
+    theirs: "210.4 MiB SQLite",
+    why: "SQLite holds slightly less in memory, at the cost of 410.3 MB on disk (2.52× larger) and 3×–22× slower cold reads.",
   },
   {
     id: "b6",
@@ -320,11 +320,124 @@ export const NEGATIVE = [
   why: string;
 }[];
 
+// BENCHMARKS.md, "Strict Per-Write fsync Head-to-Head: KibanOmega vs HelixDB 2.3.5 (Idle CPU)".
+export const DURABLE_HELIX = {
+  title: "Strict per-write fsync · Kiban-Ω vs HelixDB 2.3.5 (idle CPU)",
+  setup:
+    "Idle machine (~89% CPU idle), real encrypted NVMe. Every write in both engines is durably flushed to disk before acknowledgement. 10,000 / 10,000 reopen verified.",
+  contract:
+    "Kiban-Ω uses leader-follower group commit, off-path parity sync, and alternating 2-slot frame packing (verified by 3,000 mid-rewrite crash seeds). HelixDB 2.3.5 runs over loopback HTTP backed by LMDB sync (HTTP Noop floor: 81.4 µs p50).",
+  rows: [
+    {
+      name: "Kiban-Ω (Python ctypes, durable ack)",
+      mode: "sync" as Mode,
+      ingest1t: 1.18,
+      writeP50: 859.1,
+      writeP99: 1691.4,
+      idP50: 2.0,
+      idP99: 3.3,
+      ops8t: 26.84,
+      write8tP99: 18874.7,
+      disk: 4.89,
+      lead: true,
+    },
+    {
+      name: "HelixDB 2.3.5 (HTTP loopback, LMDB sync)",
+      mode: "sync" as Mode,
+      ingest1t: 0.1,
+      writeP50: 4126.1,
+      writeP99: 158686.2,
+      idP50: 100.3,
+      idP99: 732.8,
+      ops8t: 1.23,
+      write8tP99: 101592.9,
+      disk: 28.57,
+    },
+  ],
+};
+
+// BENCHMARKS.md, "Everyone on the Block" Agent-Memory Showdown.
+export const BLOCK_SHOWDOWN = {
+  title: "Agent-memory showdown · local vector & memory engines",
+  setup:
+    "Same NVMe host, identical 10,000-record text corpus (B-W1..B-W3) and identical cached 768-dim nomic-embed-text vectors (B-W4, 2,640 docs / 100 queries). 100% payload & reopen verified.",
+  contract:
+    "Kiban-Ω LC runs external synchrony; ChromaDB and Qdrant Local are local persistent clients; Mem0 OSS runs local Ollama qwen2.5:3b inside add().",
+  rows: [
+    {
+      name: "Kiban-Ω (Python ctypes, LC)",
+      ingestP50: 9.3,
+      searchP50: 167,
+      disk: 3.02,
+      lead: true,
+    },
+    {
+      name: "ChromaDB 1.5.9 (PersistentClient)",
+      ingestP50: 10471,
+      searchP50: 631,
+      disk: 11.66,
+    },
+    {
+      name: "Qdrant Local 1.20 (Mem0 backend)",
+      ingestP50: 2322,
+      searchP50: 3639,
+      disk: 20.73,
+    },
+    {
+      name: "Mem0 OSS 2.2.1 (qwen2.5:3b + Qdrant)",
+      ingestP50: 29192700,
+      searchP50: 15337,
+      disk: 0.01,
+    },
+  ],
+};
+
+// BENCHMARKS.md, "Salesforce HERB Enterprise Retrieval Benchmark (24 Held-Out Products)".
+export const HERB = {
+  title: "Salesforce HERB · 815q enterprise retrieval (24 held-out products)",
+  setup:
+    "30 enterprise products, 38,600 workplace artifacts (Slack, PRs, meetings, docs), 41,315 chunks, 815 questions. All 3 arms receive byte-for-byte identical raw text chunks and cached 768-dim nomic-embed-text embeddings.",
+  contract:
+    "Zero external metadata (entities=[]), zero HERB-specific weight tuning (pure 3-way RRF k=60 engine defaults), reported on the 24 completely untouched holdout products. Kiban-Ω compresses vectors 7.8× to 2-bit TurboQuant+QJL while Vector and Hybrid use exact f32.",
+  rows: [
+    {
+      name: "Kiban-Ω Cognitive (3-way RRF, 2-bit vectors)",
+      cite10: 7.0,
+      cover10: 30.4,
+      cite20: 12.4,
+      cover20: 43.3,
+      cite50: 22.6,
+      cover50: 57.7,
+      lead: true,
+    },
+    {
+      name: "Hybrid RAG (exact f32 + BM25 RRF)",
+      cite10: 6.7,
+      cover10: 27.9,
+      cite20: 11.2,
+      cover20: 41.2,
+      cite50: 20.1,
+      cover50: 55.2,
+    },
+    {
+      name: "Vector RAG (exact f32 cosine)",
+      cite10: 5.1,
+      cover10: 25.2,
+      cite20: 8.7,
+      cover20: 33.1,
+      cite50: 16.9,
+      cover50: 42.6,
+    },
+  ],
+};
+
 export const VERIFY = {
-  crashSeeds: 22000,
-  tests: 53,
+  crashSeeds: 25000,
+  tests: 108,
   singleLane: 10000,
   crossLane: 10000,
+  openFrameRewrites: 3000,
   tornSectors: 1000,
   e2e: 1000,
+  stress8Thread: 180,
 };

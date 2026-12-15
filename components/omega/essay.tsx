@@ -5,6 +5,8 @@ import { Mark } from "@/components/library/essays/kit";
 import { Term } from "@/components/library/term";
 import {
   DECAY,
+  DURABLE_HELIX,
+  HERB,
   LIGHT_CONE,
   OMEGA_REPO,
   VERIFY,
@@ -19,12 +21,18 @@ import { Engineers, Example } from "./kit";
 import { CausalTaint, LightConeTimeline } from "./light-cone";
 import { MemoryIdFigure } from "./memory-id";
 import { ShardPipeline, TornSectorHeal } from "./parity";
+import { QuantizationFigure } from "./quantization";
 
 export function OmegaEssay() {
   const omega = W6.rows[0];
   const lmdbAsync = W6.rows[1];
   const cold = W7.rows[0];
   const single = W14.rows[0];
+  const durableKiban = DURABLE_HELIX.rows[0];
+  const durableHelix = DURABLE_HELIX.rows[1];
+  const herbKiban = HERB.rows[0];
+  const herbHybrid = HERB.rows[1];
+  const herbVec = HERB.rows[2];
   return (
     <main id="main-content" className="es om">
       <header className="es-head">
@@ -516,26 +524,100 @@ export function OmegaEssay() {
           </p>
         </Engineers>
 
-        <h2>5. the scoreboard</h2>
+        <h2>5. 3-bit vectors and 3-way retrieval</h2>
+        <p>
+          Agent memory isn&apos;t just point lookups and time decay — agents
+          need semantic recall over millions of embeddings without dragging
+          gigabytes of <code>f32</code> vectors from DRAM. Naive 2-bit
+          quantization fails on real transformer embeddings because they are
+          heavily anisotropic: almost every vector sits inside one narrow cone
+          around a shared mean <code>μ</code> (measured at{" "}
+          <b>0.754 mean cosine</b> for random unrelated pairs on 768-dim{" "}
+          <code>nomic-embed-text</code>), wasting a fixed 2-bit codebook on 2 of
+          16 cells.
+        </p>
+        <p>
+          Kiban-Ω fixes the geometry in four steps before touching a single
+          float: subtract the corpus mean <code>μ</code> (
+          <code>⟨q, x⟩ = ⟨q, x − μ⟩ + ⟨q, μ⟩</code>, where{" "}
+          <code>⟨q, μ⟩</code> is one scalar constant per query), rotate with a
+          random orthogonal Walsh–Hadamard butterfly{" "}
+          <code>P = H·D / √d</code> in <code>O(d log d)</code> additions so
+          outlier dimensions smear flat into <code>N(0, 1/d)</code> and 4
+          analytical Lloyd–Max levels work with zero k-means training, attach a
+          1-bit RaBitQ/QJL residual sign sketch{" "}
+          <code>z = sign(P_qjl · r)</code> with exact scale{" "}
+          <code>α = ‖r‖₂² / ‖P_qjl · r‖₁</code> to cancel quantization bias to
+          zero, and scan 32 vectors per cycle via AVX2 <code>VPSHUFB</code>{" "}
+          lookup tables before exact <code>f16</code> reranking over the top-256
+          candidate pool.
+        </p>
+      </div>
+
+      <QuantizationFigure />
+
+      <div className="es-body">
+        <p>
+          Vector similarity alone still misses exact identifiers and multi-hop
+          entity trails across Slack threads, PRs, and meetings. Kiban-Ω fuses
+          three independent retrieval signals — <b>TurboQuant 2b+QJL</b>,{" "}
+          <b>Seismic BM25</b> over Elias–Fano postings, and{" "}
+          <b>HippoRAG-2 sparse Personalized PageRank</b> over an automatic
+          entity graph — using scale-invariant <b>3-way Reciprocal Rank Fusion</b>{" "}
+          (<code>k = 60</code>) so flat cosine bands never drown out power-law
+          graph hop scores, alongside full <b>bitemporal memory</b> (valid time
+          × transaction time).
+        </p>
+        <p>
+          On Salesforce&apos;s 815-question <b>HERB</b> enterprise benchmark
+          (38,600 workplace artifacts, 41,315 chunks, <b>24 untouched holdout
+          products</b>, zero external metadata, zero tuning), Kiban-Ω beats
+          exact <code>f32</code> Vector RAG by{" "}
+          <b>+{(herbKiban.cover50 - herbVec.cover50).toFixed(1)} pts</b> on{" "}
+          <code>cover@50</code> ({herbKiban.cover50}% vs {herbVec.cover50}%) and
+          beats exact <code>f32</code> + BM25 Hybrid RAG on every coverage
+          cutoff (<b>{herbKiban.cover10}% / {herbKiban.cover20}% /{" "}
+          {herbKiban.cover50}%</b> vs {herbHybrid.cover10}% /{" "}
+          {herbHybrid.cover20}% / {herbHybrid.cover50}%) while compressing
+          vectors 7.8× to 2 bits.
+        </p>
+
+        <h2>6. the scoreboard</h2>
         <p>
           Every benchmark below was run on real hardware — a single Intel Core
           Ultra 9 185H (24 MiB <Term id="LLC" />) on a real encrypted NVMe SSD (
           <code>dm-crypt</code> + <code>btrfs</code>, never <code>tmpfs</code>).
           Competitors were tuned properly: <Term id="LMDB" /> with dedicated ID,
           recency, and rank databases; SQLite in WAL mode with composite indexes
-          and a 256–512 MiB mmap; both tested in async and full-sync modes.
-          Every single read verifies its payload, and every engine is closed,
-          reopened, and verified record for record.
+          and a 256–512 MiB mmap; HelixDB 2.3.5, ChromaDB 1.5.9, Qdrant Local
+          1.20, and Mem0 OSS 2.2.1 on identical cached{" "}
+          <code>nomic-embed-text</code> embeddings. Every single read verifies
+          its payload, and every engine is closed, reopened, and verified record
+          for record.
         </p>
         <p>
-          On the 8-thread concurrent agent workload, Kiban-Ω hits{" "}
+          Even when Light-Cone mode is turned off and every single write waits
+          for a real <code>fdatasync</code> before returning, leader-follower
+          group commit, off-path parity sync, and alternating 2-slot frame
+          packing hit <b>{durableKiban.ingest1t}k writes/s</b> (
+          <b>{durableKiban.writeP50} µs</b> p50 — right next to the NVMe&apos;s
+          ~600 µs hardware floor) on 1 thread and{" "}
+          <b>{durableKiban.ops8t}k ops/s</b> on 8 threads:{" "}
+          <b>{(durableKiban.ops8t / durableHelix.ops8t).toFixed(1)}× faster</b>{" "}
+          than HelixDB 2.3.5 ({durableHelix.ops8t}k ops/s) with{" "}
+          <b>{(durableHelix.disk / durableKiban.disk).toFixed(1)}× less disk</b>{" "}
+          ({durableKiban.disk} MB vs {durableHelix.disk} MB).
+        </p>
+        <p>
+          In Light-Cone mode on the 8-thread concurrent workload, Kiban-Ω hits{" "}
           <b>{omega.ops}k ops/sec</b> —{" "}
           {(omega.ops / lmdbAsync.ops).toFixed(2)}× faster than LMDB with
           syncing turned off — while cutting write <Term id="p99" /> latency
           from {lmdbAsync.write[1]} µs down to <b>{omega.write[1]} µs</b>. At
           500,000 cold records (6.3× larger than L3 cache), it recalls by ID in{" "}
           <b>{cold.id[0]} µs</b>, newest-10 in <b>{cold.recent[0]} µs</b>, and
-          decayed top-10 in <b>{cold.decay[0]} µs</b>.
+          decayed top-10 in <b>{cold.decay[0]} µs</b> at{" "}
+          <b>{cold.rss} MiB Peak RSS</b>.
         </p>
         <p>
           One quick reading note on the charts: latency uses a{" "}
@@ -573,20 +655,25 @@ export function OmegaEssay() {
           <b>{VERIFY.crashSeeds.toLocaleString("en")} randomized crash seeds</b>{" "}
           ({VERIFY.singleLane.toLocaleString("en")} single-lane,{" "}
           {VERIFY.crossLane.toLocaleString("en")} cross-lane causal taint,{" "}
-          {VERIFY.tornSectors.toLocaleString("en")} torn-sector heals, and{" "}
-          {VERIFY.e2e.toLocaleString("en")} full-engine E2E runs), zero writes
-          released through <code>output_gate()</code> or <code>sync()</code>{" "}
-          have ever been lost. Every SIMD kernel has a portable scalar twin
-          verified bit-for-bit by differential property tests.
+          {VERIFY.openFrameRewrites.toLocaleString("en")} mid-rewrite open-frame
+          crashes, {VERIFY.tornSectors.toLocaleString("en")} torn-sector heals,
+          and {VERIFY.e2e.toLocaleString("en")} full-engine E2E runs), plus{" "}
+          <b>{VERIFY.stress8Thread}/{VERIFY.stress8Thread}</b> 8-thread
+          concurrent reopen stress runs and{" "}
+          <b>{VERIFY.tests}/{VERIFY.tests}</b> passing unit &amp; property
+          tests, zero writes released through <code>output_gate()</code> or{" "}
+          <code>sync()</code> have ever been lost. Every SIMD kernel has a
+          portable scalar twin verified bit-for-bit by differential property
+          tests.
         </p>
         <p>
           <Mark>
             Next up on the testing side: physical power-cut and{" "}
             <code>dm-flakey</code> fault injection
           </Mark>{" "}
-          on top of our 22,000 simulator seeds, multi-machine benchmarks, and a
-          RocksDB row once <code>librocksdb</code> is on the test host. Everything here is
-          open, reproducible, and built to be pushed harder.
+          on top of our {VERIFY.crashSeeds.toLocaleString("en")} simulator seeds
+          and multi-machine benchmarks. Everything here is open, reproducible,
+          and built to be pushed harder.
         </p>
 
         <aside className="es-end">

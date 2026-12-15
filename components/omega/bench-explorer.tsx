@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import {
+  BLOCK_SHOWDOWN,
+  DURABLE_HELIX,
+  HERB,
   MODE_LABEL,
   NEGATIVE,
   W14,
@@ -33,8 +36,9 @@ type Metric = {
   fmt: (v: number) => string;
 };
 
-const kops = (v: number) => `${v.toFixed(1)} kops/s`;
+const kops = (v: number) => `${v.toFixed(2)} kops/s`;
 const mb = (v: number) => `${v.toFixed(2)} MB`;
+const pct = (v: number) => `${v.toFixed(1)}%`;
 
 const TABS: {
   id: string;
@@ -264,6 +268,207 @@ const TABS: {
       },
     ],
   },
+  {
+    id: "durable",
+    label: "Durable · vs Helix",
+    title: DURABLE_HELIX.title,
+    setup: DURABLE_HELIX.setup,
+    contract: DURABLE_HELIX.contract,
+    metrics: [
+      {
+        id: "ops8t",
+        label: "8-thread sync",
+        unit: "kops/s",
+        better: "higher",
+        kind: "bar",
+        fmt: kops,
+        rows: DURABLE_HELIX.rows.map((r) => ({
+          name: r.name,
+          mode: r.mode,
+          lead: r.lead,
+          values: [r.ops8t],
+        })),
+      },
+      {
+        id: "ingest1t",
+        label: "1-thread sync",
+        unit: "kops/s",
+        better: "higher",
+        kind: "bar",
+        fmt: kops,
+        rows: DURABLE_HELIX.rows.map((r) => ({
+          name: r.name,
+          mode: r.mode,
+          lead: r.lead,
+          values: [r.ingest1t],
+        })),
+      },
+      {
+        id: "writeTail",
+        label: "1T write p50/p99",
+        unit: "µs",
+        better: "lower",
+        kind: "tail",
+        fmt: us,
+        rows: DURABLE_HELIX.rows.map((r) => ({
+          name: r.name,
+          mode: r.mode,
+          lead: r.lead,
+          values: [r.writeP50, r.writeP99],
+        })),
+      },
+      {
+        id: "idTail",
+        label: "ID read p50/p99",
+        unit: "µs",
+        better: "lower",
+        kind: "tail",
+        fmt: us,
+        rows: DURABLE_HELIX.rows.map((r) => ({
+          name: r.name,
+          mode: r.mode,
+          lead: r.lead,
+          values: [r.idP50, r.idP99],
+        })),
+      },
+      {
+        id: "disk",
+        label: "disk (10k writes)",
+        unit: "MB",
+        better: "lower",
+        kind: "bar",
+        fmt: mb,
+        rows: DURABLE_HELIX.rows.map((r) => ({
+          name: r.name,
+          mode: r.mode,
+          lead: r.lead,
+          values: [r.disk],
+        })),
+      },
+    ],
+  },
+  {
+    id: "block",
+    label: "Block · vs Vector DBs",
+    title: BLOCK_SHOWDOWN.title,
+    setup: BLOCK_SHOWDOWN.setup,
+    contract: BLOCK_SHOWDOWN.contract,
+    metrics: [
+      {
+        id: "ingestP50",
+        label: "write p50",
+        unit: "µs",
+        better: "lower",
+        kind: "tail",
+        fmt: us,
+        rows: BLOCK_SHOWDOWN.rows.map((r) => ({
+          name: r.name,
+          lead: r.lead,
+          values: [r.ingestP50],
+        })),
+      },
+      {
+        id: "searchP50",
+        label: "768d search p50",
+        unit: "µs",
+        better: "lower",
+        kind: "tail",
+        fmt: us,
+        rows: BLOCK_SHOWDOWN.rows.map((r) => ({
+          name: r.name,
+          lead: r.lead,
+          values: [r.searchP50],
+        })),
+      },
+      {
+        id: "disk",
+        label: "disk",
+        unit: "MB",
+        better: "lower",
+        kind: "bar",
+        fmt: mb,
+        rows: BLOCK_SHOWDOWN.rows.map((r) => ({
+          name: r.name,
+          lead: r.lead,
+          values: [r.disk],
+        })),
+      },
+    ],
+  },
+  {
+    id: "herb",
+    label: "HERB · 815q",
+    title: HERB.title,
+    setup: HERB.setup,
+    contract: HERB.contract,
+    metrics: [
+      {
+        id: "cover50",
+        label: "cover@50",
+        unit: "%",
+        better: "higher",
+        kind: "bar",
+        fmt: pct,
+        rows: HERB.rows.map((r) => ({
+          name: r.name,
+          lead: r.lead,
+          values: [r.cover50],
+        })),
+      },
+      {
+        id: "cover20",
+        label: "cover@20",
+        unit: "%",
+        better: "higher",
+        kind: "bar",
+        fmt: pct,
+        rows: HERB.rows.map((r) => ({
+          name: r.name,
+          lead: r.lead,
+          values: [r.cover20],
+        })),
+      },
+      {
+        id: "cover10",
+        label: "cover@10",
+        unit: "%",
+        better: "higher",
+        kind: "bar",
+        fmt: pct,
+        rows: HERB.rows.map((r) => ({
+          name: r.name,
+          lead: r.lead,
+          values: [r.cover10],
+        })),
+      },
+      {
+        id: "cite20",
+        label: "cite@20",
+        unit: "%",
+        better: "higher",
+        kind: "bar",
+        fmt: pct,
+        rows: HERB.rows.map((r) => ({
+          name: r.name,
+          lead: r.lead,
+          values: [r.cite20],
+        })),
+      },
+      {
+        id: "cite50",
+        label: "cite@50",
+        unit: "%",
+        better: "higher",
+        kind: "bar",
+        fmt: pct,
+        rows: HERB.rows.map((r) => ({
+          name: r.name,
+          lead: r.lead,
+          values: [r.cite50],
+        })),
+      },
+    ],
+  },
 ];
 
 const NAME_W = 250;
@@ -290,25 +495,25 @@ export function BenchExplorer() {
 
   return (
     <Fig
-      n="Ω5"
+      n="Ω6"
       title="the head-to-head, and what we lost"
       what={
         <>
-          Kiban-Ω against LMDB and SQLite on the same machine. Pick a workload
-          on the top row and a measurement below it. For speed charts, each
-          row&apos;s dot is a typical request (the median) and the line
-          stretches out to the slow 1-in-100 and 1-in-1,000 requests, so shorter
-          and further left is better. Yellow is Kiban-Ω. The last tab lists
-          where Kiban-Ω lost.
+          Kiban-Ω against LMDB, SQLite, HelixDB, ChromaDB, Qdrant Local, Mem0
+          OSS, and Vector/Hybrid RAG on Salesforce HERB. Pick a workload on the
+          top row and a measurement below it. For speed charts, each row&apos;s
+          dot is a typical request (the median) and the line stretches out to
+          the slow 1-in-100 and 1-in-1,000 requests, so shorter and further left
+          is better. Yellow is Kiban-Ω. The last tab lists where Kiban-Ω lost.
         </>
       }
       caption={
         <>
           Every value is copied from the engine&apos;s{" "}
-          <a href={omegaSource("README.md")}>README at commit 35ab067</a>,
+          <a href={omegaSource("BENCHMARKS.md")}>BENCHMARKS.md at commit a86533d</a>,
           measured on one laptop-class Intel Core Ultra 9 185H with a real
           encrypted NVMe SSD, and every read was checked against what was
-          written. RocksDB was not installed on that machine and is absent.
+          written.
         </>
       }
     >
